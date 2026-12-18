@@ -36,10 +36,10 @@ export function TopNavbar({ onOpenMenu, alwaysShowLogo = false }: TopNavbarProps
   }
 
   return (
-    <header className="sticky top-0 z-20 flex h-16 items-center gap-2 border-b border-border bg-surface px-3 sm:px-4 lg:px-6">
+    <header className="sticky top-0 z-20 flex h-16 items-center gap-2 border-b border-border bg-surface px-2.5 sm:px-4 lg:px-6">
       {onOpenMenu && <IconButton icon={Menu} label="Open menu" onClick={onOpenMenu} className="lg:hidden" />}
 
-      <div className={alwaysShowLogo ? 'min-w-0' : 'min-w-0 lg:hidden'}>
+      <div className={alwaysShowLogo ? 'min-w-0 truncate' : 'min-w-0 truncate lg:hidden'}>
         <BrandLogo showTagline={false} />
       </div>
 

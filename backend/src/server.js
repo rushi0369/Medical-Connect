@@ -2,6 +2,7 @@ import http from 'node:http';
 import app from './app.js';
 import { connectDatabase, disconnectDatabase } from './config/db.js';
 import { env } from './config/env.js';
+import { startKeepAliveService, stopKeepAliveService } from './services/keepAlive.service.js';
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
 
@@ -22,6 +23,7 @@ server.on('error', (error) => {
 
 server.listen(env.PORT, () => {
   console.log(`CK Medical API listening on http://localhost:${env.PORT}/api (${env.NODE_ENV})`);
+  startKeepAliveService();
 });
 
 connectDatabase();
@@ -30,11 +32,20 @@ async function shutdown(signal) {
   console.log(`${signal} received. Shutting down...`);
   setTimeout(() => process.exit(1), SHUTDOWN_TIMEOUT_MS).unref();
 
+  stopKeepAliveService();
   server.close();
   server.closeIdleConnections();
   await disconnectDatabase();
   process.exit(0);
 }
+
+process.on('uncaughtException', (err) => {
+  console.error('[Process] Uncaught exception:', err);
+});
+
+process.on('unhandledRejection', (reason) => {
+  console.error('[Process] Unhandled rejection:', reason);
+});
 
 process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));

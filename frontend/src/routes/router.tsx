@@ -85,7 +85,7 @@ export const router = createBrowserRouter([
     children: [
       {
         path: '/admin',
-        element: <PanelLayout navigation={ADMIN_NAVIGATION} mode="sidebar" tone="dark" />,
+        element: <PanelLayout navigation={ADMIN_NAVIGATION} mode="sidebar" tone="light" />,
         children: [
           { index: true, element: <AdminDashboardPage /> },
           { path: 'orders', element: <AdminOrdersPage /> },

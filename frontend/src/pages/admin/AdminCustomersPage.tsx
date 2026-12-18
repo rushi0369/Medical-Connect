@@ -371,7 +371,7 @@ To add other medicines, simply send their names or a prescription photo.
             </label>
 
             {selectedCustomerIds.length > 0 && (
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <span className="text-xs font-medium text-text-secondary">
                   <strong className="text-text">{selectedCustomerIds.length}</strong> customer(s) selected
                 </span>
@@ -387,7 +387,7 @@ To add other medicines, simply send their names or a prescription photo.
           </div>
 
           <div className="overflow-x-auto rounded-control border border-border bg-surface">
-            <table className="w-full text-left text-sm">
+            <table className="w-full min-w-[46rem] text-left text-sm">
               <thead className="border-b border-border bg-surface-muted/50 text-xs text-text-secondary">
                 <tr>
                   <th className="p-4 w-10">

@@ -497,7 +497,7 @@ ${pdfUrl}
                 <label className="text-xs font-medium text-text mb-1.5 block">
                   Select Agreed Payment Method:
                 </label>
-                <div className="grid grid-cols-2 gap-2 text-xs">
+                <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
                   <label
                     className={`flex items-center gap-2 p-2.5 rounded-control border cursor-pointer ${
                       paymentMethod === 'UPI'

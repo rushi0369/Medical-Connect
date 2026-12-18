@@ -9,7 +9,9 @@ const READ_ONLY_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
  */
 export function verifyOrigin(req, _res, next) {
   const origin = req.get('origin');
-  const allowed = [env.CLIENT_URL, process.env.RENDER_EXTERNAL_URL].filter(Boolean);
+  const host = req.get('host');
+  const sameOrigin = host ? [`http://${host}`, `https://${host}`] : [];
+  const allowed = [env.CLIENT_URL, process.env.RENDER_EXTERNAL_URL, ...sameOrigin].filter(Boolean);
 
   if (
     !READ_ONLY_METHODS.has(req.method) &&

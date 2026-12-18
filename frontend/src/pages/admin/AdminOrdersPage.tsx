@@ -499,7 +499,7 @@ export default function AdminOrdersPage() {
             <label className="text-xs font-semibold text-text mb-1.5 block">
               Which Orders to Delete:
             </label>
-            <div className="grid grid-cols-2 gap-2 text-xs">
+            <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
               <label
                 className={`flex items-center gap-2 p-2.5 rounded-control border cursor-pointer ${
                   purgeScope === 'COMPLETED'

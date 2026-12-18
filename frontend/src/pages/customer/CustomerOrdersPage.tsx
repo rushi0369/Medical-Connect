@@ -125,7 +125,7 @@ export default function CustomerOrdersPage() {
                 <Link
                   key={order.id}
                   to={`/customer/orders/${order.id}`}
-                  className="flex flex-col gap-3 p-5 transition-colors hover:bg-surface-muted/50 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-3 p-3.5 transition-colors hover:bg-surface-muted/50 sm:flex-row sm:items-center sm:justify-between sm:p-5"
                 >
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2.5">
@@ -144,7 +144,7 @@ export default function CustomerOrdersPage() {
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between gap-4 border-t border-border/40 pt-3 sm:border-0 sm:pt-0 sm:text-right">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/40 pt-3 sm:border-0 sm:pt-0 sm:text-right">
                     <div>
                       {order.grandTotalPaise != null ? (
                         <>
@@ -158,7 +158,7 @@ export default function CustomerOrdersPage() {
                       )}
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       {order.status === 'DELIVERED' && (
                         <button
                           type="button"

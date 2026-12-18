@@ -6,7 +6,7 @@ export function BottomNav({ items }: { items: NavItem[] }) {
   return (
     <nav
       aria-label="Main menu"
-      className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface shadow-overlay lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] shadow-overlay lg:hidden"
     >
       <ul className="mx-auto flex max-w-lg items-center justify-around px-1">
         {items
@@ -26,7 +26,7 @@ export function BottomNav({ items }: { items: NavItem[] }) {
                   <>
                     <span
                       className={`flex h-7 w-12 items-center justify-center rounded-full transition-colors ${
-                        isActive ? 'bg-primary-subtle text-primary' : ''
+                        isActive ? 'bg-primary-light/80 text-primary-dark' : ''
                       }`}
                     >
                       <item.icon className="size-5 shrink-0" aria-hidden="true" />

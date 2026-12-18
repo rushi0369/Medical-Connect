@@ -673,7 +673,7 @@ ${pdfUrl}
               <div className="space-y-4">
                 {/* Line Items Table */}
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
+                  <table className="w-full min-w-[34rem] text-left text-xs">
                     <thead>
                       <tr className="border-b border-border font-semibold text-text-secondary">
                         <th className="pb-2">Medicine / Item</th>

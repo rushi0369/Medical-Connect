@@ -13,9 +13,9 @@ const TONES = {
     tag: 'border-primary-light/50 text-primary-light',
   },
   light: {
-    shell: 'border-r border-border bg-surface',
-    link: 'text-text hover:bg-background',
-    active: 'bg-surface-muted font-semibold before:bg-primary',
+    shell: 'border-r border-border bg-surface-muted',
+    link: 'text-text hover:bg-surface',
+    active: 'bg-primary-light/70 font-semibold before:bg-primary',
     disabled: 'text-text-muted',
     tag: 'border-border text-text-muted',
   },

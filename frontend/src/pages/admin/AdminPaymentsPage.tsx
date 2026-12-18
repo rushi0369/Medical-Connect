@@ -434,7 +434,7 @@ export default function AdminPaymentsPage() {
           </div>
 
           <div className="overflow-x-auto rounded-control border border-border bg-surface">
-            <table className="w-full text-left text-xs">
+            <table className="w-full min-w-[44rem] text-left text-xs">
               <thead className="border-b border-border/80 bg-surface-muted/50 text-text-secondary font-semibold">
                 <tr>
                   <th className="p-3.5 w-10">
@@ -649,7 +649,7 @@ export default function AdminPaymentsPage() {
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="text-xs font-medium text-text">Payment Method</label>
               <select
@@ -679,7 +679,7 @@ export default function AdminPaymentsPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="text-xs font-medium text-text">Amount (₹ Rupees)</label>
               <input

@@ -52,7 +52,7 @@ export default function RiderDashboardPage() {
           <DashboardCard title="Your deliveries" className="mt-5">
             {summary.assignedDeliveries > 0 ? (
               <div className="flex flex-col items-center justify-center p-6 text-center">
-                <div className="flex size-12 items-center justify-center rounded-full bg-primary-subtle text-primary mb-3">
+                <div className="mb-3 flex size-12 items-center justify-center rounded-full bg-surface-muted text-primary-dark">
                   <Truck className="size-6" />
                 </div>
                 <h3 className="font-heading font-bold text-base text-text">

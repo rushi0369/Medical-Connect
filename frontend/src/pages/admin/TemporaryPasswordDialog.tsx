@@ -56,7 +56,7 @@ Please log in on your phone and set your permanent password to view assigned del
       onClose={close}
       isDismissible={false}
       footer={
-        <div className="flex w-full items-center justify-between gap-2">
+        <div className="flex w-full flex-wrap items-center justify-between gap-2">
           <button
             type="button"
             onClick={handleSendWhatsApp}

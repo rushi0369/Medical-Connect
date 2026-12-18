@@ -99,7 +99,7 @@ export default function CustomerBillsPage() {
               return (
                 <div
                   key={inv.id}
-                  className="flex flex-col gap-3 p-5 transition-colors hover:bg-surface-muted/40 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-3 p-3.5 transition-colors hover:bg-surface-muted/40 sm:flex-row sm:items-center sm:justify-between sm:p-5"
                 >
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2.5">
@@ -118,7 +118,7 @@ export default function CustomerBillsPage() {
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between gap-4 border-t border-border/40 pt-3 sm:border-0 sm:pt-0 sm:text-right">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/40 pt-3 sm:border-0 sm:pt-0 sm:text-right">
                     <div>
                       <div className="text-xs text-text-secondary">Amount Payable</div>
                       <div className="font-heading text-base font-bold text-text">
@@ -126,7 +126,7 @@ export default function CustomerBillsPage() {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={() => downloadInvoicePdf(`/customers/me/invoices/${inv.id}/pdf`, `Invoice-${inv.orderNumber || inv.id}.pdf`)}

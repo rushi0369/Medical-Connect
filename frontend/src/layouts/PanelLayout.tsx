@@ -28,7 +28,7 @@ export default function PanelLayout({ navigation, mode, tone }: PanelLayoutProps
   }, [isMenuOpen])
 
   return (
-    <div className="min-h-dvh lg:flex bg-background">
+    <div className="min-h-dvh overflow-x-clip bg-background lg:flex">
       <a
         href="#main-content"
         className="sr-only z-50 rounded-control bg-primary-dark px-4 py-2 text-surface focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
@@ -76,7 +76,7 @@ export default function PanelLayout({ navigation, mode, tone }: PanelLayoutProps
 
         <main
           id="main-content"
-          className={`flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8 ${
+          className={`min-w-0 flex-1 px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8 ${
             mode === 'bottom' ? 'pb-24 lg:pb-8' : ''
           }`}
         >
