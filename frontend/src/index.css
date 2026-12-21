@@ -1,76 +1,285 @@
 @import "tailwindcss";
 
-@font-face {
-  font-family: "Technor";
-  src: url("./assets/fonts/technor-400.woff2") format("woff2");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Technor";
-  src: url("./assets/fonts/technor-500.woff2") format("woff2");
-  font-weight: 500;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Technor";
-  src: url("./assets/fonts/technor-600.woff2") format("woff2");
-  font-weight: 600;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Technor";
-  src: url("./assets/fonts/technor-700.woff2") format("woff2");
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-}
-
 /*
- * MediCare design tokens: Soft Mint & Deep Forest with Technor typography.
- * Tailwind's default colours are switched off, so only these can be used anywhere.
- * Changing a value here restyles the customer, admin and rider panels together.
+ * CK Medical design tokens: Botanical Deep Forest & Sage with Plus Jakarta Sans + Inter.
+ * Tailwind's default colours are switched off, so only these semantic tokens can be used.
  */
 @theme {
   --color-*: initial;
 
-  --color-primary: #4ca771;
-  --color-primary-dark: #013237;
-  --color-primary-light: #c0e6ba;
-  --color-primary-subtle: #daf1de;
-  --color-background: #ffffff;
-  --color-surface: #eaf9e7;
-  --color-surface-muted: #daf1de;
-  --color-border: #c0e6ba;
+  --color-white: #ffffff;
+  --color-primary: #0f2a1d;
+  --color-primary-dark: #375534;
+  --color-primary-medium: #6b9071;
+  --color-primary-light: #aec3b0;
+  --color-primary-subtle: #e3eed4;
+  --color-secondary: #0f2a1d;
+  --color-secondary-dark: #375534;
 
-  --color-text: #013237;
-  --color-text-muted: #235347;
+  --color-background: #f6f8f5;
+  --color-surface: #ffffff;
+  --color-surface-muted: #eff3ec;
+  --color-border: #dce5da;
+  --color-border-strong: #aec3b0;
 
-  --color-success: #2c7a4b;
-  --color-success-subtle: #dff5e6;
-  --color-warning: #a16207;
+  --color-text: #0f2a1d;
+  --color-text-secondary: #375534;
+  --color-text-muted: #5b7060;
+
+  --color-success: #1f4d32;
+  --color-success-subtle: #e3eed4;
+  --color-warning: #92400e;
   --color-warning-subtle: #fef3c7;
-  --color-danger: #b91c1c;
+  --color-danger: #dc2626;
+  --color-danger-dark: #b91c1c;
+  --color-danger-text: #991b1b;
   --color-danger-subtle: #fee2e2;
-  --color-info: #155e75;
-  --color-info-subtle: #e0f2fe;
+  --color-info: #2d4c3e;
+  --color-info-subtle: #e5eee6;
 
-  --color-text-secondary: #163832;
-
-  --font-sans: "Technor", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
-  --font-heading: "Technor", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-heading: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, sans-serif;
 
   --radius-control: 0.625rem;
   --radius-card: 1rem;
 
-  --shadow-card: 0 2px 10px rgb(1 50 55 / 0.06), 0 1px 2px rgb(1 50 55 / 0.04);
-  --shadow-overlay: 0 16px 36px rgb(1 50 55 / 0.22);
+  --shadow-card: 0 1px 3px rgba(15, 42, 29, 0.06);
+  --shadow-card-hover: 0 10px 26px rgba(15, 42, 29, 0.09);
+  --shadow-overlay: 0 22px 44px rgba(15, 42, 29, 0.16);
+}
+
+/* Optional Night-Shift Dark Mode tokens */
+:root.dark,
+[data-theme="dark"] {
+  --color-background: #0b1610;
+  --color-surface: #13251c;
+  --color-surface-muted: #0f2a1d;
+  --color-border: #2a4235;
+  --color-border-strong: #375534;
+  --color-text: #f3f7f2;
+  --color-text-secondary: #d4e0d5;
+  --color-text-muted: #9cb3a0;
+  --color-primary-subtle: rgba(107, 144, 113, 0.2);
+}
+
+@keyframes skeleton-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes modal-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes drawer-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes checkmark-draw {
+  from {
+    stroke-dashoffset: 36;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes auth-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes auth-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -12px, 0);
+  }
+}
+
+@keyframes auth-orbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes auth-ecg {
+  0% {
+    stroke-dashoffset: 360;
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0.35;
+  }
+}
+
+@keyframes auth-pulse-ring {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.65;
+  }
+  75%,
+  100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+@keyframes auth-aurora-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  33% {
+    transform: translate3d(18px, -12px, 0) scale(1.08);
+  }
+  66% {
+    transform: translate3d(-14px, 10px, 0) scale(0.95);
+  }
+}
+
+@keyframes auth-wave-glide {
+  0%,
+  100% {
+    transform: translate3d(-1.5%, 0, 0);
+  }
+  50% {
+    transform: translate3d(1.5%, 0, 0);
+  }
+}
+
+@keyframes auth-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20%,
+  60% {
+    transform: translateX(-5px);
+  }
+  40%,
+  80% {
+    transform: translateX(5px);
+  }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(90deg, var(--color-surface-muted) 25%, var(--color-border) 50%, var(--color-surface-muted) 75%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.5s linear infinite;
+}
+
+.animate-modal-in[open] {
+  animation: modal-slide-up 250ms ease-out;
+}
+
+.animate-drawer-in[open] {
+  animation: drawer-slide-in 250ms ease-out;
+}
+
+.animate-checkmark-path {
+  stroke-dasharray: 36;
+  stroke-dashoffset: 36;
+  animation: checkmark-draw 350ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.animate-auth-fade-up {
+  animation: auth-fade-up 450ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-auth-float {
+  animation: auth-float 7s ease-in-out infinite;
+}
+
+.animate-auth-float-slow {
+  animation: auth-float 10s ease-in-out -3s infinite;
+}
+
+.animate-auth-orbit {
+  animation: auth-orbit 28s linear infinite;
+}
+
+.animate-auth-ecg {
+  stroke-dasharray: 180;
+  animation: auth-ecg 3.2s linear infinite;
+}
+
+.animate-auth-pulse-ring {
+  animation: auth-pulse-ring 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+.animate-auth-aurora {
+  animation: auth-aurora-drift 12s ease-in-out infinite;
+}
+
+.animate-auth-aurora-alt {
+  animation: auth-aurora-drift 16s ease-in-out -5s infinite reverse;
+}
+
+.animate-auth-wave {
+  animation: auth-wave-glide 9s ease-in-out infinite;
+}
+
+.animate-auth-wave-slow {
+  animation: auth-wave-glide 13s ease-in-out -4s infinite reverse;
+}
+
+.animate-auth-shake {
+  animation: auth-shake 320ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-shimmer,
+  .animate-modal-in[open],
+  .animate-drawer-in[open],
+  .animate-checkmark-path,
+  .animate-auth-fade-up,
+  .animate-auth-float,
+  .animate-auth-float-slow,
+  .animate-auth-orbit,
+  .animate-auth-ecg,
+  .animate-auth-pulse-ring,
+  .animate-auth-aurora,
+  .animate-auth-aurora-alt,
+  .animate-auth-wave,
+  .animate-auth-wave-slow,
+  .animate-auth-shake {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
 }
 
 @layer base {
@@ -84,8 +293,21 @@
     color: var(--color-text);
     font-family: var(--font-sans);
     font-size: 0.9375rem;
-    line-height: 1.5;
+    line-height: 1.6;
+    font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
+  }
+
+  @media (max-width: 767px) {
+    body {
+      font-size: 1rem;
+    }
+
+    input:not([type="checkbox"]):not([type="radio"]),
+    select,
+    textarea {
+      font-size: 1rem;
+    }
   }
 
   button,
@@ -96,24 +318,17 @@
     touch-action: manipulation;
   }
 
-  @media (max-width: 40rem) {
-    input:not([type="checkbox"]):not([type="radio"]),
-    select,
-    textarea {
-      font-size: 1rem;
-    }
-  }
-
   h1,
   h2,
   h3,
   h4 {
     font-family: var(--font-heading);
+    color: var(--color-text);
   }
 
   ::placeholder {
     color: var(--color-text-muted);
-    opacity: 0.8;
+    opacity: 0.85;
   }
 
   button:not(:disabled),
@@ -123,7 +338,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-primary);
+    outline: 3px solid rgba(55, 85, 52, 0.35);
     outline-offset: 2px;
   }
 }

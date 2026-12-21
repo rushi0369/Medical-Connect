@@ -18,8 +18,10 @@ export default function RiderDashboardPage() {
   return (
     <>
       <header className="mb-5">
-        <h1 className="text-2xl leading-tight font-bold text-text">Hello, {user?.fullName}</h1>
-        <p className="mt-1 text-sm font-medium text-text-secondary">Rider ID: {user?.riderProfile?.riderId}</p>
+        <h1 className="font-heading text-2xl md:text-[2rem] leading-[1.2] font-bold tracking-[-0.01em] text-text">
+          Hello, {user?.fullName}
+        </h1>
+        <p className="mt-1 text-sm font-medium text-text-muted">Rider ID: {user?.riderProfile?.riderId}</p>
       </header>
 
       {error ? (
@@ -31,7 +33,7 @@ export default function RiderDashboardPage() {
       ) : (
         <>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
-            <StatCard icon={ClipboardList} label="Assigned" value={summary.assignedDeliveries} />
+            <StatCard variant="hero" icon={ClipboardList} label="Assigned" value={summary.assignedDeliveries} />
             <StatCard icon={Clock} label="Pending" value={summary.pendingDeliveries} tone="warning" />
             <StatCard icon={Truck} label="Out for delivery" value={summary.outForDelivery} tone="info" />
             <StatCard icon={CircleCheck} label="Completed" value={summary.completedDeliveries} tone="success" />
@@ -63,7 +65,7 @@ export default function RiderDashboardPage() {
                 </p>
                 <Link
                   to="/rider/deliveries"
-                  className="mt-4 inline-flex items-center gap-2 rounded-control bg-primary px-4 py-2 text-sm font-semibold text-surface hover:bg-primary-dark transition-colors"
+                  className="mt-4 inline-flex min-h-12 md:min-h-10 w-full sm:w-auto items-center justify-center gap-2 rounded-control bg-primary px-5 py-2.5 font-heading text-[15px] md:text-sm font-semibold text-white transition-all duration-150 hover:bg-primary-dark active:scale-[0.98]"
                 >
                   Open Assigned Orders →
                 </Link>

@@ -10,19 +10,50 @@ export type OrderStatus =
   | 'DELIVERY_FAILED'
   | 'CANCELLED'
 
+export interface WeeklyOrderPoint {
+  date: string
+  day: string
+  count: number
+}
+
+export interface AdminRecentOrder {
+  id: string
+  orderNumber: string
+  status: OrderStatus
+  updatedAt: string
+  customerName: string | null
+}
+
+export interface RefillDuePreviewItem {
+  customerId: string
+  customerName: string
+  orderNumber: string
+  medicinesText: string
+}
+
 export interface AdminSummary {
   totalCustomers: number
   totalOrders: number
   newRequests: number
   underReview: number
   awaitingApproval: number
+  confirmedOrders?: number
   activeRiders: number
+  availableRiders?: number
   inactiveRiders: number
   assignedDeliveries: number
+  outForDelivery?: number
   deliveredOrders: number
   failedDeliveries: number
   todayRevenuePaise: number
   pendingPayments: number
+  cashSettlementPendingPaise?: number
+  weeklyOrderVolume?: WeeklyOrderPoint[]
+  refillReminderDays?: number
+  refillReminderMinutes?: number | null
+  refillDueCount?: number
+  refillDuePreview?: RefillDuePreviewItem[]
+  recentOrders?: AdminRecentOrder[]
 }
 
 export interface RecentOrder {
@@ -37,6 +68,7 @@ export interface CustomerSummary {
   activeOrders: number
   pendingApprovals: number
   completedDeliveries: number
+  weeklyOrderVolume?: WeeklyOrderPoint[]
   recentOrders: RecentOrder[]
 }
 

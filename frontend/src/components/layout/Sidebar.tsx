@@ -6,18 +6,20 @@ export type SidebarTone = 'dark' | 'light'
 
 const TONES = {
   dark: {
-    shell: 'bg-primary-dark',
-    link: 'text-surface hover:bg-surface/10 focus-visible:outline-surface',
-    active: 'bg-surface/15 font-semibold before:bg-primary-light',
-    disabled: 'text-primary-light',
-    tag: 'border-primary-light/50 text-primary-light',
+    shell: 'bg-primary',
+    link: 'text-white/90 hover:bg-white/10 focus-visible:outline-white',
+    active: 'bg-white text-primary font-semibold shadow-xs',
+    disabled: 'text-white/55',
+    tag: 'border-white/30 text-white/80',
+    section: 'text-primary-light/80',
   },
   light: {
-    shell: 'border-r border-border bg-surface-muted',
-    link: 'text-text hover:bg-surface',
-    active: 'bg-primary-light/70 font-semibold before:bg-primary',
+    shell: 'border-r border-border bg-surface',
+    link: 'text-text-secondary hover:bg-primary-subtle/60 hover:text-text',
+    active: 'bg-primary text-white font-semibold shadow-xs',
     disabled: 'text-text-muted',
     tag: 'border-border text-text-muted',
+    section: 'text-text-muted',
   },
 }
 
@@ -32,10 +34,13 @@ export function Sidebar({ items, tone, onNavigate }: SidebarProps) {
 
   return (
     <div className={`flex h-full flex-col ${styles.shell}`}>
-      <div className="flex h-16 shrink-0 items-center px-5">
+      <div className="flex h-16 shrink-0 items-center border-b border-border/70 px-5">
         <BrandLogo isOnDark={tone === 'dark'} showTagline={false} />
       </div>
-      <nav aria-label="Main menu" className="flex-1 overflow-y-auto px-3 pb-4">
+      <nav aria-label="Main menu" className="flex-1 overflow-y-auto px-3 py-4">
+        <p className={`mb-2 px-3 text-[11px] font-semibold tracking-wider uppercase ${styles.section}`}>
+          Menu
+        </p>
         <ul className="space-y-1">
           {items.map((item) => (
             <li key={item.label}>
@@ -45,19 +50,21 @@ export function Sidebar({ items, tone, onNavigate }: SidebarProps) {
                   end={item.end}
                   onClick={onNavigate}
                   className={({ isActive }) =>
-                    `relative flex min-h-11 items-center gap-3 rounded-control px-3 text-sm before:absolute before:inset-y-2 before:left-0 before:w-1 before:rounded-full ${styles.link} ${isActive ? styles.active : 'before:bg-transparent'}`
+                    `relative flex min-h-11 items-center gap-3 rounded-control px-3.5 font-heading text-sm transition-all duration-150 ${
+                      isActive ? styles.active : `${styles.link} font-medium`
+                    }`
                   }
                 >
-                  <item.icon className="size-5 shrink-0" aria-hidden="true" />
-                  {item.label}
+                  <item.icon className="size-4.5 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{item.label}</span>
                 </NavLink>
               ) : (
                 <span
                   aria-disabled="true"
-                  className={`flex min-h-11 cursor-not-allowed items-center gap-3 rounded-control px-3 text-sm ${styles.disabled}`}
+                  className={`flex min-h-11 cursor-not-allowed items-center gap-3 rounded-control px-3.5 text-sm ${styles.disabled}`}
                 >
-                  <item.icon className="size-5 shrink-0" aria-hidden="true" />
-                  <span className="min-w-0 flex-1">{item.label}</span>
+                  <item.icon className="size-4.5 shrink-0" aria-hidden="true" />
+                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
                   <span className={`shrink-0 rounded border px-1.5 text-[0.6875rem] leading-5 ${styles.tag}`}>
                     Phase {item.phase}
                   </span>

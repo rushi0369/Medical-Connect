@@ -1,57 +1,72 @@
-import { Camera, ClipboardCheck, Truck } from 'lucide-react'
-import { Outlet } from 'react-router'
+import { Activity, ShieldCheck } from 'lucide-react'
+import { Outlet, useLocation } from 'react-router'
 import { BrandLogo } from '../components/common/BrandLogo'
 
-const HOW_IT_WORKS = [
-  {
-    icon: Camera,
-    title: 'Send your request',
-    text: 'Upload a photo of your prescription or medicine, or type what you need.',
-  },
-  {
-    icon: ClipboardCheck,
-    title: 'Approve your bill',
-    text: 'The store checks availability in person and sends you a bill to approve.',
-  },
-  {
-    icon: Truck,
-    title: 'Get it delivered',
-    text: 'A rider brings your medicines to your door, and you can follow each step.',
-  },
-]
-
-/** Shared by login, sign-up and password screens. There is no role choice anywhere here. */
+/**
+ * Single centered box layout shared by login, sign-up and password screens.
+ * Uses the Botanical Deep Forest & Sage palette (#0F2A1D, #375534, #6B9071, #AEC3B0, #E3EED4).
+ */
 export default function AuthLayout() {
-  return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-      <aside className="hidden flex-col justify-between bg-primary-dark p-10 text-surface lg:flex xl:p-14">
-        <BrandLogo isOnDark />
-        <div>
-          <h2 className="max-w-md text-3xl leading-tight font-bold">Your medical store, a request away.</h2>
-          <ul className="mt-8 space-y-6">
-            {HOW_IT_WORKS.map(({ icon: Icon, title, text }) => (
-              <li key={title} className="flex gap-4">
-                <span className="flex size-11 shrink-0 items-center justify-center rounded-control bg-surface/12 text-primary-light">
-                  <Icon className="size-5" aria-hidden="true" />
-                </span>
-                <span>
-                  <span className="block font-heading font-semibold">{title}</span>
-                  <span className="mt-0.5 block text-sm text-surface-muted">{text}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <span />
-      </aside>
+  const { pathname } = useLocation()
+  const isCurvedCard = pathname === '/login' || pathname === '/register'
 
-      <main className="flex min-h-dvh flex-col items-center px-4 py-8 sm:justify-center sm:py-10">
-        <div className="w-full max-w-md">
-          <div className="mb-6 lg:hidden">
+  return (
+    <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-x-hidden bg-gradient-to-br from-background via-[#f4f7f3] to-primary-subtle/80 px-4 py-8 sm:py-10">
+      {/* Ambient Botanical Aurora glows */}
+      <div
+        aria-hidden="true"
+        className="animate-auth-float pointer-events-none fixed -top-28 -right-24 size-[26rem] rounded-full bg-primary-subtle/95 blur-3xl"
+      />
+      <div
+        aria-hidden="true"
+        className="animate-auth-float-slow pointer-events-none fixed -bottom-32 -left-24 size-[30rem] rounded-full bg-primary-light/40 blur-3xl"
+      />
+
+      {/* Delicate concentric rings framing the centered card */}
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 flex items-center justify-center overflow-hidden">
+        <span className="absolute size-[36rem] rounded-full border border-primary-light/30" />
+        <span className="absolute size-[52rem] rounded-full border border-primary-light/20" />
+        <span className="absolute size-[68rem] rounded-full border border-primary-light/12" />
+      </div>
+
+      {/* Minimal floating frosted corner pills (desktop only) */}
+      {pathname === '/login' && (
+        <>
+          <div
+            aria-hidden="true"
+            className="animate-auth-float pointer-events-none fixed top-14 left-10 hidden items-center gap-2.5 rounded-2xl border border-border/80 bg-surface/85 px-4 py-2.5 shadow-card backdrop-blur-md lg:flex xl:left-20"
+          >
+            <span className="flex size-8 items-center justify-center rounded-xl bg-primary-subtle text-primary-dark">
+              <Activity className="size-4" />
+            </span>
+            <div>
+              <p className="font-heading text-xs font-bold text-text">24/7 Rx Care</p>
+              <p className="text-[10px] text-text-muted">Fast prescription review</p>
+            </div>
+          </div>
+
+          <div
+            aria-hidden="true"
+            className="animate-auth-float-slow pointer-events-none fixed right-10 bottom-14 hidden items-center gap-2.5 rounded-2xl border border-border/80 bg-surface/85 px-4 py-2.5 shadow-card backdrop-blur-md lg:flex xl:right-20"
+          >
+            <span className="flex size-8 items-center justify-center rounded-xl bg-primary-subtle text-success">
+              <ShieldCheck className="size-4" />
+            </span>
+            <div>
+              <p className="font-heading text-xs font-bold text-text">Auto-Refill Reminders</p>
+              <p className="text-[10px] text-text-muted">Email &amp; WhatsApp alerts</p>
+            </div>
+          </div>
+        </>
+      )}
+
+      <main className="relative z-10 w-full max-w-[26.5rem]">
+        {!isCurvedCard && (
+          <div className="animate-auth-fade-up mb-6 flex justify-center">
             <BrandLogo />
           </div>
-          <Outlet />
-        </div>
+        )}
+        <Outlet />
       </main>
     </div>
   )

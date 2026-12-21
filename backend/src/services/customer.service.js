@@ -1,11 +1,12 @@
 import mongoose from 'mongoose';
 import { AUDIT_ACTION, ROLES } from '../config/constants.js';
-import { Delivery, Invoice, Order, Payment, User } from '../models/index.js';
+import { Delivery, Invoice, Notification, Order, Payment, User } from '../models/index.js';
 import { disconnectUser } from '../sockets/index.js';
 import { AppError } from '../utils/AppError.js';
 import { serializeDelivery, serializeInvoice, serializeOrderSummary, serializePayment } from '../utils/serializeOrder.js';
 import { recordAudit } from './audit.service.js';
 import { generateTemporaryPassword, hashPassword } from './auth.service.js';
+import { getRefillStatusMapForCustomers } from './refillScheduler.service.js';
 import { deleteImages } from './storage.service.js';
 
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -77,37 +78,109 @@ export async function setDefaultAddress(user, addressId, req) {
   return user;
 }
 
-/** Customer list for the admin, with how many orders each has placed. */
-export async function listCustomers({ page, pageSize, search }) {
-  const filter = { role: ROLES.CUSTOMER };
+function getCustomerLocation(customer) {
+  const addresses = customer.addresses ?? [];
+  if (addresses.length === 0) return null;
+  const preferred = addresses.find((a) => a.isDefault) ?? addresses[0];
+  return preferred.city || preferred.area || null;
+}
+
+/** Customer list for the admin, with order counts, location, refill status, filtering, and sorting. */
+export async function listCustomers({ page = 1, pageSize = 20, search, filter: statusFilter = 'all', sort = 'newest' }) {
+  const query = { role: ROLES.CUSTOMER };
   if (search) {
     const pattern = new RegExp(escapeRegex(search), 'i');
-    filter.$or = [{ fullName: pattern }, { phone: pattern }, { email: pattern }];
+    query.$or = [
+      { fullName: pattern },
+      { phone: pattern },
+      { email: pattern },
+      { 'addresses.city': pattern },
+      { 'addresses.area': pattern },
+    ];
   }
 
-  const [customers, totalItems] = await Promise.all([
-    User.find(filter).sort({ createdAt: -1 }).skip((page - 1) * pageSize).limit(pageSize),
-    User.countDocuments(filter),
-  ]);
+  const allCustomers = await User.find(query).select('fullName phone email isActive createdAt addresses');
+  const customerIds = allCustomers.map((customer) => customer._id);
 
-  const counts = await Order.aggregate([
-    { $match: { customer: { $in: customers.map((customer) => customer._id) } } },
-    { $group: { _id: '$customer', orders: { $sum: 1 }, lastOrderAt: { $max: '$createdAt' } } },
+  const [orderStats, refillMap] = await Promise.all([
+    customerIds.length > 0
+      ? Order.aggregate([
+          { $match: { customer: { $in: customerIds } } },
+          { $group: { _id: '$customer', orders: { $sum: 1 }, lastOrderAt: { $max: '$createdAt' } } },
+        ])
+      : [],
+    getRefillStatusMapForCustomers(customerIds),
   ]);
-  const byCustomer = new Map(counts.map((entry) => [String(entry._id), entry]));
+  const byCustomer = new Map(orderStats.map((entry) => [String(entry._id), entry]));
 
-  return {
-    customers: customers.map((customer) => ({
+  const enriched = allCustomers.map((customer) => {
+    const refillInfo = refillMap.get(customer.id);
+    const stats = byCustomer.get(customer.id);
+    return {
       id: customer.id,
       fullName: customer.fullName,
       phone: customer.phone,
       email: customer.email ?? null,
+      location: getCustomerLocation(customer),
       isActive: customer.isActive,
       createdAt: customer.createdAt,
-      orderCount: byCustomer.get(customer.id)?.orders ?? 0,
-      lastOrderAt: byCustomer.get(customer.id)?.lastOrderAt ?? null,
-    })),
+      orderCount: stats?.orders ?? 0,
+      lastOrderAt: stats?.lastOrderAt ?? null,
+      isRefillDue: refillInfo?.isRefillDue ?? false,
+      lastRefillReminderAt: refillInfo?.lastRefillReminderAt ?? null,
+    };
+  });
+
+  const counts = {
+    all: enriched.length,
+    active: enriched.filter((c) => c.isActive).length,
+    refillDue: enriched.filter((c) => c.isRefillDue).length,
+    reminded: enriched.filter((c) => !c.isRefillDue && Boolean(c.lastRefillReminderAt)).length,
+    inactive: enriched.filter((c) => !c.isActive).length,
+  };
+
+  const filtered = enriched.filter((c) => {
+    if (statusFilter === 'active') return c.isActive;
+    if (statusFilter === 'inactive') return !c.isActive;
+    if (statusFilter === 'refill_due') return c.isRefillDue;
+    if (statusFilter === 'reminded') return !c.isRefillDue && Boolean(c.lastRefillReminderAt);
+    return true;
+  });
+
+  filtered.sort((a, b) => {
+    if (sort === 'oldest') return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+    if (sort === 'name_asc') return a.fullName.localeCompare(b.fullName);
+    if (sort === 'name_desc') return b.fullName.localeCompare(a.fullName);
+    if (sort === 'location_asc') return (a.location ?? '').localeCompare(b.location ?? '');
+    if (sort === 'location_desc') return (b.location ?? '').localeCompare(a.location ?? '');
+    if (sort === 'orders_asc') return a.orderCount - b.orderCount || new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    if (sort === 'orders_desc') return b.orderCount - a.orderCount || new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    if (sort === 'last_order_asc') {
+      const aTime = a.lastOrderAt ? new Date(a.lastOrderAt).getTime() : 0;
+      const bTime = b.lastOrderAt ? new Date(b.lastOrderAt).getTime() : 0;
+      return aTime - bTime || new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    }
+    if (sort === 'last_order_desc') {
+      const aTime = a.lastOrderAt ? new Date(a.lastOrderAt).getTime() : 0;
+      const bTime = b.lastOrderAt ? new Date(b.lastOrderAt).getTime() : 0;
+      return bTime - aTime || new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    }
+    if (sort === 'status_asc' || sort === 'status_desc') {
+      const rank = (c) => (!c.isActive ? 3 : c.isRefillDue ? 0 : c.lastRefillReminderAt ? 1 : 2);
+      const diff = rank(a) - rank(b);
+      return sort === 'status_asc' ? diff : -diff;
+    }
+    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+  });
+
+  const totalItems = filtered.length;
+  const start = (page - 1) * pageSize;
+  const customers = filtered.slice(start, start + pageSize);
+
+  return {
+    customers,
     totalItems,
+    counts,
   };
 }
 
@@ -250,8 +323,10 @@ export async function deleteCustomerByAdmin(customerId, admin, req) {
       await Invoice.deleteMany({ order: { $in: orderIds } }).session(session);
       await Delivery.deleteMany({ order: { $in: orderIds } }).session(session);
       await Payment.deleteMany({ order: { $in: orderIds } }).session(session);
+      await Notification.deleteMany({ order: { $in: orderIds } }).session(session);
       await Order.deleteMany({ _id: { $in: orderIds } }).session(session);
     }
+    await Notification.deleteMany({ recipient: customer._id }).session(session);
     await User.findByIdAndDelete(customer._id).session(session);
     await recordAudit({
       actor: admin,
@@ -289,8 +364,10 @@ export async function deleteCustomersByAdmin(customerIds, admin, req) {
       await Invoice.deleteMany({ order: { $in: orderIds } }).session(session);
       await Delivery.deleteMany({ order: { $in: orderIds } }).session(session);
       await Payment.deleteMany({ order: { $in: orderIds } }).session(session);
+      await Notification.deleteMany({ order: { $in: orderIds } }).session(session);
       await Order.deleteMany({ _id: { $in: orderIds } }).session(session);
     }
+    await Notification.deleteMany({ recipient: { $in: targetIds } }).session(session);
     await User.deleteMany({ _id: { $in: targetIds } }).session(session);
 
     for (const customer of customers) {

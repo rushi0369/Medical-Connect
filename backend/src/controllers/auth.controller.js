@@ -15,14 +15,16 @@ import {
   verifyAgainstDummyHash,
   verifyPassword,
 } from '../services/auth.service.js';
-import { sendPasswordResetEmail } from '../services/email.service.js';
+import {
+  isEmailConfigured,
+  sendPasswordChangeOtpEmail,
+  sendPasswordResetEmail,
+} from '../services/email.service.js';
 import { sendSuccess } from '../utils/apiResponse.js';
 import { AppError } from '../utils/AppError.js';
 import { serializeUser } from '../utils/serializeUser.js';
 
 const INVALID_LOGIN_MESSAGE = 'Incorrect email/mobile number or password.';
-const FORGOT_PASSWORD_MESSAGE =
-  'If that account exists and has an email address, we have sent a reset link to it. The link expires in 1 hour.';
 
 export async function register(req, res) {
   const { fullName, phone, email, password, address } = req.validated.body;
@@ -119,14 +121,78 @@ export async function getSession(req, res) {
   });
 }
 
+export async function requestPasswordChangeOtp(req, res) {
+  const user = await User.findById(req.user._id);
+
+  if (!user || !user.isActive) {
+    throw new AppError(404, 'USER_NOT_FOUND', 'Account not found.');
+  }
+
+  if (!user.email) {
+    throw new AppError(
+      400,
+      'EMAIL_NOT_FOUND',
+      'Please add an email address in Edit Profile before requesting an email OTP.',
+    );
+  }
+
+  const { otp, otpHash } = createPasswordResetOTP();
+  user.passwordReset = {
+    tokenHash: undefined,
+    otpHash,
+    expiresAt: new Date(Date.now() + PASSWORD_RESET_LIFETIME_MS),
+  };
+  await user.save();
+
+  try {
+    await sendPasswordChangeOtpEmail({
+      to: user.email,
+      fullName: user.fullName,
+      otp,
+    });
+  } catch (error) {
+    console.error(`Could not send password change OTP email: ${error.message}`);
+    if (isEmailConfigured()) {
+      throw new AppError(
+        502,
+        'EMAIL_DELIVERY_FAILED',
+        'Could not send the verification email right now. Please try again in a moment.',
+      );
+    }
+  }
+
+  const maskedEmail = maskEmailAddress(user.email);
+
+  return sendSuccess(res, {
+    message: `A 6-digit verification code has been sent to ${maskedEmail}.`,
+    data: { maskedEmail },
+  });
+}
+
 export async function changePassword(req, res) {
-  const { currentPassword, newPassword } = req.validated.body;
-  const user = await User.findById(req.user._id).select('+passwordHash +tokenVersion');
+  const { currentPassword, newPassword, otp } = req.validated.body;
+  const user = await User.findById(req.user._id).select(
+    '+passwordHash +tokenVersion +passwordReset.otpHash +passwordReset.expiresAt',
+  );
 
   if (!(await verifyPassword(currentPassword, user.passwordHash))) {
     throw new AppError(422, 'VALIDATION_ERROR', 'Please check the highlighted fields.', {
       fieldErrors: { currentPassword: ['Your current password is not correct.'] },
     });
+  }
+
+  if (otp) {
+    if (!user.passwordReset?.expiresAt || user.passwordReset.expiresAt < new Date()) {
+      throw new AppError(400, 'RESET_CODE_EXPIRED', 'Verification code has expired. Please request a new OTP.');
+    }
+
+    if (user.passwordReset.otpHash !== hashResetToken(otp.trim())) {
+      throw new AppError(422, 'VALIDATION_ERROR', 'Please check the highlighted fields.', {
+        fieldErrors: { otp: ['Invalid 6-digit verification code. Please check and try again.'] },
+      });
+    }
+
+    user.passwordReset = { tokenHash: undefined, otpHash: undefined, expiresAt: undefined };
   }
 
   user.passwordHash = await hashPassword(newPassword);
@@ -148,6 +214,13 @@ export async function changePassword(req, res) {
   return sendSuccess(res, { message: 'Your password has been changed.', data: { user: serializeUser(user) } });
 }
 
+function maskEmailAddress(email) {
+  const [local, domain] = String(email).split('@');
+  if (!domain) return email;
+  const visible = local.slice(0, Math.min(2, local.length));
+  return `${visible}***@${domain}`;
+}
+
 export async function forgotPassword(req, res) {
   const { identifier } = req.validated.body;
   const query = identifierToQuery(identifier);
@@ -155,6 +228,14 @@ export async function forgotPassword(req, res) {
 
   if (!user || !user.isActive) {
     throw new AppError(404, 'USER_NOT_FOUND', 'No active account found with that mobile number or email.');
+  }
+
+  if (!user.email) {
+    throw new AppError(
+      400,
+      'EMAIL_NOT_FOUND',
+      'This account does not have an email address on file for OTP verification. Please contact the store.',
+    );
   }
 
   const { token, tokenHash } = createPasswordResetToken();
@@ -179,36 +260,38 @@ export async function forgotPassword(req, res) {
     console.error('Audit log failed for password reset request:', err.message);
   }
 
-  if (user.email) {
-    sendPasswordResetEmail({
+  const baseUrl = req.get('origin') || env.CLIENT_URL;
+  const resetUrl = `${baseUrl}/reset-password?token=${token}`;
+
+  try {
+    await sendPasswordResetEmail({
       to: user.email,
       fullName: user.fullName,
-      resetUrl: `${env.CLIENT_URL}/reset-password?token=${token}`,
-    }).catch((error) => console.error(`Could not send password reset email: ${error.message}`));
+      otp,
+      resetUrl,
+    });
+  } catch (error) {
+    console.error(`Could not send password reset email: ${error.message}`);
+    if (isEmailConfigured()) {
+      throw new AppError(
+        502,
+        'EMAIL_DELIVERY_FAILED',
+        'Could not send the verification email right now. Please try again in a moment.',
+      );
+    }
   }
 
-  const cleanPhone = user.phone ? user.phone.replace(/\D/g, '') : '';
-  const waPhone = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
-  const waMessage = `🔒 *CK MEDICAL* | 🔑 *Password Reset Verification Code*
-
-Hello *${user.fullName}*,
-Your password reset verification code is: *${otp}*
-
-Valid for 1 hour. Open the portal to choose a new password:
-${env.CLIENT_URL}/forgot-password?identifier=${encodeURIComponent(user.phone || user.email)}`;
-
-  const whatsappUrl = waPhone ? `https://wa.me/${waPhone}?text=${encodeURIComponent(waMessage)}` : null;
+  const maskedEmail = maskEmailAddress(user.email);
   const maskedPhone = user.phone ? `+91 ******${user.phone.slice(-4)}` : null;
 
   return sendSuccess(res, {
-    message: `Verification code generated for ${maskedPhone || user.email}.`,
+    message: `A 6-digit verification code has been sent to ${maskedEmail}.`,
     data: {
-      identifier: user.phone || user.email,
+      identifier: user.email,
       fullName: user.fullName,
+      maskedEmail,
       maskedPhone,
-      hasEmail: Boolean(user.email),
-      otp,
-      whatsappUrl,
+      hasEmail: true,
     },
   });
 }

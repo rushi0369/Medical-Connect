@@ -416,7 +416,7 @@ describe('authentication', () => {
   });
 
   describe('forgot password', () => {
-    it('gives the same answer whether or not the account exists', async () => {
+    it('returns masked email info for valid accounts and clear errors for unknown accounts', async () => {
       const user = await createUser(ROLES.CUSTOMER);
 
       const known = await newClient().post('/api/auth/forgot-password', { identifier: user.email });
@@ -424,8 +424,13 @@ describe('authentication', () => {
       const garbage = await newClient().post('/api/auth/forgot-password', { identifier: 'not-a-phone' });
 
       assert.equal(known.status, 200);
-      assert.deepEqual(known.body, unknown.body);
-      assert.deepEqual(known.body, garbage.body);
+      assert.equal(known.body.success, true);
+      assert.equal(known.body.data.hasEmail, true);
+      assert.ok(known.body.data.maskedEmail);
+      assert.equal(unknown.status, 404);
+      assert.equal(unknown.body.error.code, 'USER_NOT_FOUND');
+      assert.equal(garbage.status, 404);
+      assert.equal(garbage.body.error.code, 'USER_NOT_FOUND');
     });
 
     it('resets the password once, signs out every device, and stores only a hash of the token', async () => {
@@ -471,15 +476,20 @@ describe('authentication', () => {
       assert.equal(madeUp.status, 400);
 
       const malformed = await newClient().post('/api/auth/reset-password', { token: 'short', newPassword: NEW_PASSWORD });
-      assert.equal(malformed.status, 422);
+      assert.equal(malformed.status, 400);
+      assert.equal(malformed.body.error.code, 'RESET_LINK_INVALID');
     });
 
     it('sends nothing for accounts with no email, or that are deactivated', async () => {
       const noEmail = await createUser(ROLES.CUSTOMER, { email: undefined });
-      assert.equal(await requestResetToken(newClient(), noEmail.phone), null);
+      const noEmailRes = await newClient().post('/api/auth/forgot-password', { identifier: noEmail.phone });
+      assert.equal(noEmailRes.status, 400);
+      assert.equal(noEmailRes.body.error.code, 'EMAIL_NOT_FOUND');
 
       const inactive = await createUser(ROLES.CUSTOMER, { isActive: false });
-      assert.equal(await requestResetToken(newClient(), inactive.email), null);
+      const inactiveRes = await newClient().post('/api/auth/forgot-password', { identifier: inactive.email });
+      assert.equal(inactiveRes.status, 404);
+      assert.equal(inactiveRes.body.error.code, 'USER_NOT_FOUND');
     });
 
     it('limits repeated requests for one account', async () => {

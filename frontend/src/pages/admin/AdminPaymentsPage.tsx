@@ -19,8 +19,10 @@ import { Modal } from '../../components/ui/Modal'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Pagination } from '../../components/ui/Pagination'
 import { StatusBadge } from '../../components/ui/StatusBadge'
+import { ViewModeToggle } from '../../components/ui/ViewModeToggle'
 import { useAsyncData } from '../../hooks/useAsyncData'
 import { useToast } from '../../hooks/useToast'
+import { useViewMode } from '../../hooks/useViewMode'
 import {
   bulkDeleteAdminPayments,
   deleteAdminPayment,
@@ -55,6 +57,7 @@ export default function AdminPaymentsPage() {
   const [method, setMethod] = useState('')
   const [settlement, setSettlement] = useState('')
   const [status, setStatus] = useState('')
+  const [viewMode, setViewMode] = useViewMode('ck-view:admin-payments')
   const showToast = useToast()
 
   // Settle Rider Cash Modal
@@ -384,6 +387,7 @@ export default function AdminPaymentsPage() {
           >
             Pending Settlement Only
           </button>
+          <ViewModeToggle value={viewMode} onChange={setViewMode} />
         </div>
       </div>
 
@@ -433,9 +437,146 @@ export default function AdminPaymentsPage() {
             )}
           </div>
 
-          <div className="overflow-x-auto rounded-control border border-border bg-surface">
-            <table className="w-full min-w-[44rem] text-left text-xs">
-              <thead className="border-b border-border/80 bg-surface-muted/50 text-text-secondary font-semibold">
+          {/* Grid View (Desktop/Tablet) + Mobile Stacked Cards */}
+          <ul
+            className={
+              viewMode === 'grid'
+                ? 'grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3'
+                : 'space-y-3 md:hidden'
+            }
+            aria-label="Payments ledger"
+          >
+            {payments.map((p) => {
+              const isUpi = p.method === 'UPI'
+              const isCash = p.method === 'CASH'
+              const isSettled = p.settlementStatus === 'SETTLED'
+              const isPendingSettlement = p.settlementStatus === 'PENDING'
+              const riderName =
+                typeof p.collectedBy === 'object' && p.collectedBy
+                  ? p.collectedBy.fullName
+                  : p.collectedByName || null
+
+              return (
+                <li
+                  key={p.id}
+                  className={`rounded-card border p-4 shadow-card transition-colors duration-150 tabular-nums ${
+                    selectedPaymentIds.includes(p.id) ? 'border-primary bg-primary-subtle/30' : 'border-border bg-surface'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <label className="flex items-start gap-2.5 min-w-0 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={selectedPaymentIds.includes(p.id)}
+                        onChange={() => toggleSelectOne(p.id)}
+                        className="mt-1 size-4.5 rounded border-border-strong accent-primary cursor-pointer"
+                      />
+                      <div className="min-w-0">
+                        {p.orderId ? (
+                          <Link
+                            to={`/admin/orders/${p.orderId}`}
+                            className="font-heading text-sm font-semibold text-primary hover:underline"
+                          >
+                            {p.orderNumber || 'Order'}
+                          </Link>
+                        ) : (
+                          <span className="font-mono text-sm font-semibold text-text-secondary">
+                            {p.orderNumber || '—'}
+                          </span>
+                        )}
+                        <p className="text-xs font-medium text-text mt-0.5">{p.customerName || 'Customer'}</p>
+                        <p className="text-[11px] text-text-muted">{formatDateTime(p.createdAt)}</p>
+                      </div>
+                    </label>
+                    <p className="font-heading text-base font-bold text-text shrink-0">
+                      {formatPaise(p.amountPaise)}
+                    </p>
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5 text-xs">
+                    <span
+                      className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-semibold ${
+                        isUpi ? 'bg-primary-subtle text-primary' : 'bg-warning-subtle text-warning'
+                      }`}
+                    >
+                      {isUpi ? <QrCode className="size-3" /> : <Banknote className="size-3" />}
+                      {isUpi ? 'Store UPI QR' : 'Cash on Delivery'}
+                    </span>
+                    <StatusBadge
+                      tone={
+                        ['PAID', 'SETTLED'].includes(p.status)
+                          ? 'success'
+                          : p.status === 'CASH_COLLECTED'
+                          ? 'warning'
+                          : 'neutral'
+                      }
+                    >
+                      {p.status.replace(/_/g, ' ')}
+                    </StatusBadge>
+                  </div>
+
+                  {(riderName || isCash) && (
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-text-muted">
+                      {riderName && <span>Rider: <strong className="text-text">{riderName}</strong></span>}
+                      {isCash && (
+                        <span className={isSettled ? 'font-semibold text-success' : isPendingSettlement ? 'font-semibold text-warning' : ''}>
+                          {isSettled ? 'Settled with Pharmacy' : isPendingSettlement ? 'Held by Rider' : 'Awaiting Collection'}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {isCash && isPendingSettlement && (
+                      <button
+                        type="button"
+                        onClick={() => handleSinglePaymentSettle(p.id)}
+                        className="inline-flex min-h-10 flex-1 items-center justify-center gap-1 rounded-control bg-success-subtle px-3 py-1.5 text-xs font-semibold text-success"
+                      >
+                        <CheckCircle2 className="size-3.5" />
+                        Settle
+                      </button>
+                    )}
+                    {p.status === 'REFUND_PENDING' && (
+                      <button
+                        type="button"
+                        onClick={() => setRefundPayment(p)}
+                        className="inline-flex min-h-10 flex-1 items-center justify-center gap-1 rounded-control bg-danger-subtle px-3 py-1.5 text-xs font-semibold text-danger-text"
+                      >
+                        Refund
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(p)}
+                      className="inline-flex min-h-10 flex-1 items-center justify-center gap-1 rounded-control border border-border-strong px-3 py-1.5 text-xs font-semibold text-text hover:bg-surface-muted"
+                    >
+                      <Pencil className="size-3.5" />
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPaymentToDelete(p)}
+                      className="inline-flex min-h-10 flex-1 items-center justify-center gap-1 rounded-control border border-danger/30 bg-danger-subtle px-3 py-1.5 text-xs font-semibold text-danger-text"
+                    >
+                      <Trash2 className="size-3.5" />
+                      Delete
+                    </button>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+
+          <div
+            className={
+              viewMode === 'list'
+                ? 'hidden md:block overflow-x-auto rounded-card border border-border bg-surface shadow-card'
+                : 'hidden'
+            }
+          >
+            <table className="w-full min-w-[44rem] text-left text-xs tabular-nums">
+              <thead className="border-b border-border bg-surface-muted/60 text-[13px] text-text-muted font-medium">
                 <tr>
                   <th className="p-3.5 w-10">
                     <input

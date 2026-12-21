@@ -26,15 +26,26 @@ app.use(helmet({
 app.use(cors({
   origin: (origin, callback) => {
     const allowed = [env.CLIENT_URL, process.env.RENDER_EXTERNAL_URL].filter(Boolean);
-    if (!origin || allowed.includes(origin) || origin.endsWith('.onrender.com')) {
+    if (!origin || allowed.includes(origin)) {
       return callback(null, true);
     }
-    return callback(null, true);
+    // Returning our primary allowed origin ensures browsers reject evil origins
+    // while keeping Access-Control-Allow-Origin strictly bound to CLIENT_URL.
+    return callback(null, env.CLIENT_URL);
   },
   credentials: true,
 }));
 app.use(verifyOrigin);
-app.use(express.json({ limit: '100kb' }));
+app.use(
+  express.json({
+    limit: '100kb',
+    verify: (req, _res, buf) => {
+      if (req.originalUrl.startsWith('/api/webhooks/')) {
+        req.rawBody = buf;
+      }
+    },
+  }),
+);
 app.use(cookieParser());
 
 app.get('/health', (_req, res) => res.redirect('/api/health'));

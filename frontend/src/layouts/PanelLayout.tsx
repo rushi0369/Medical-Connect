@@ -31,13 +31,13 @@ export default function PanelLayout({ navigation, mode, tone }: PanelLayoutProps
     <div className="min-h-dvh overflow-x-clip bg-background lg:flex">
       <a
         href="#main-content"
-        className="sr-only z-50 rounded-control bg-primary-dark px-4 py-2 text-surface focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
+        className="sr-only z-50 rounded-control bg-primary px-4 py-2 font-heading text-sm font-semibold text-white focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
       >
         Skip to main content
       </a>
 
       {/* Desktop Sidebar (visible on lg screens for all roles) */}
-      <aside className="sticky top-0 hidden h-dvh w-72 shrink-0 border-r border-border lg:block">
+      <aside className="sticky top-0 hidden h-dvh w-72 shrink-0 lg:block">
         <Sidebar items={navigation} tone={tone} />
       </aside>
 
@@ -53,7 +53,7 @@ export default function PanelLayout({ navigation, mode, tone }: PanelLayoutProps
           onClick={(event) => {
             if (event.target === menuDialog.current) setIsMenuOpen(false)
           }}
-          className="m-0 h-dvh max-h-dvh w-72 max-w-[85vw] overflow-hidden bg-transparent p-0 backdrop:bg-text/50"
+          className="animate-drawer-in m-0 h-dvh max-h-dvh w-72 max-w-[85vw] overflow-hidden bg-transparent p-0 backdrop:bg-text/45"
         >
           <div className="relative h-full">
             <Sidebar items={navigation} tone={tone} onNavigate={() => setIsMenuOpen(false)} />
@@ -76,7 +76,7 @@ export default function PanelLayout({ navigation, mode, tone }: PanelLayoutProps
 
         <main
           id="main-content"
-          className={`min-w-0 flex-1 px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8 ${
+          className={`min-w-0 flex-1 px-4 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8 ${
             mode === 'bottom' ? 'pb-24 lg:pb-8' : ''
           }`}
         >

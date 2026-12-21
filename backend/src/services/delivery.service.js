@@ -4,6 +4,7 @@ import {
   AUDIT_ACTION,
   DELIVERY_FAILURE_REASON,
   DELIVERY_STATUS,
+  INVOICE_STATUS,
   NOTIFICATION_TYPE,
   ORDER_STATUS,
   PAYMENT_METHOD,
@@ -11,7 +12,7 @@ import {
   ROLES,
   SETTLEMENT_STATUS,
 } from '../config/constants.js';
-import { Delivery, DeliveryEvent, Invoice, Order, Payment, User } from '../models/index.js';
+import { Delivery, DeliveryEvent, Invoice, Order, Payment, StoreSettings, User } from '../models/index.js';
 import { emitToAdmins, emitToUsers, publishOrderChange } from '../sockets/index.js';
 import { AppError } from '../utils/AppError.js';
 import { afterCommit } from '../utils/afterCommit.js';
@@ -20,8 +21,16 @@ import { serializeAddress, serializeDelivery, serializePayment } from '../utils/
 import { recordAudit } from './audit.service.js';
 import { notify } from './notification.service.js';
 import { conflict, findOrderForViewer, recordStatus } from './order.service.js';
+import { isWhatsAppConfigured, sendOrderOutForDeliveryWhatsAppTemplate } from './whatsapp.service.js';
 
 const deliveryNotFound = () => new AppError(404, 'NOT_FOUND', 'That delivery could not be found.');
+
+const ASSIGNABLE_ORDER_STATUSES = [
+  ORDER_STATUS.PENDING_ADMIN_REVIEW,
+  ORDER_STATUS.UNDER_REVIEW,
+  ORDER_STATUS.WAITING_FOR_CUSTOMER_APPROVAL,
+  ORDER_STATUS.CONFIRMED,
+];
 
 const REASSIGNABLE_ORDER_STATUSES = [
   ORDER_STATUS.RIDER_ASSIGNED,
@@ -93,9 +102,46 @@ export async function assignRider(orderId, riderId, admin, req) {
     order = await findOrderForViewer(orderId, admin, session);
     previousRider = null;
 
-    const isFirstAssignment = order.status === ORDER_STATUS.CONFIRMED;
+    const isFirstAssignment = ASSIGNABLE_ORDER_STATUSES.includes(order.status);
     if (!isFirstAssignment && !REASSIGNABLE_ORDER_STATUSES.includes(order.status)) {
-      throw conflict('A rider can only be assigned once the customer has approved the bill.');
+      throw conflict('A rider cannot be assigned to a cancelled or already delivered order.');
+    }
+
+    // If admin dispatches directly before customer approval and a draft/sent bill exists,
+    // approve it and create a Cash-on-Delivery payment record so the rider can complete delivery cleanly.
+    if (isFirstAssignment && order.status !== ORDER_STATUS.CONFIRMED) {
+      const latestInvoice = await Invoice.findOne({
+        order: order._id,
+        status: { $in: [INVOICE_STATUS.DRAFT, INVOICE_STATUS.SENT] },
+      })
+        .sort({ version: -1 })
+        .session(session);
+      const existingPayment = await Payment.findOne({ order: order._id }).session(session);
+
+      if (latestInvoice && !existingPayment) {
+        latestInvoice.status = INVOICE_STATUS.APPROVED;
+        latestInvoice.approvedAt = new Date();
+        if (!latestInvoice.sentAt) latestInvoice.sentAt = new Date();
+        await latestInvoice.save({ session });
+
+        const [codPayment] = await Payment.create(
+          [
+            {
+              order: order._id,
+              customer: order.customer,
+              invoice: latestInvoice._id,
+              amountPaise: latestInvoice.grandTotalPaise,
+              method: PAYMENT_METHOD.CASH,
+              status: PAYMENT_STATUS.UNPAID,
+            },
+          ],
+          { session },
+        );
+        order.invoice = latestInvoice._id;
+        order.invoiceVersion = latestInvoice.version;
+        order.lineItems = latestInvoice.lineItems.map((item) => item.toObject());
+        order.payment = codPayment._id;
+      }
     }
 
     const rider = mongoose.isValidObjectId(riderId)
@@ -249,6 +295,7 @@ export async function riderUpdate(deliveryId, action, input, rider, req) {
     await addEvent({ delivery, order, status: step.to, actor: rider, note }, session);
 
     recordStatus(order, step.orderStatus, rider, note);
+    if (action === 'deliver') order.deliveredAt = delivery.deliveredAt;
     await order.save({ session });
     await recordAudit({
       actor: rider,
@@ -274,6 +321,26 @@ export async function riderUpdate(deliveryId, action, input, rider, req) {
       }),
     () => publishOrderChange(order),
     () => publishDeliveryChange(delivery, order),
+    async () => {
+      if (action !== 'start' || !isWhatsAppConfigured()) return;
+      try {
+        const [settings, customer] = await Promise.all([
+          StoreSettings.findOne().select('storeName orderWhatsappUpdatesEnabled').lean(),
+          User.findById(order.customer).select('fullName phone').lean(),
+        ]);
+        if (settings?.orderWhatsappUpdatesEnabled === false || !customer?.phone) return;
+        await sendOrderOutForDeliveryWhatsAppTemplate({
+          toPhone: customer.phone,
+          customerName: customer.fullName,
+          orderNumber: order.orderNumber,
+          riderName: rider.fullName,
+          riderPhone: rider.phone,
+          storeName: settings?.storeName || 'CK Medical',
+        });
+      } catch (err) {
+        console.warn(`[WhatsApp] Failed to send out-for-delivery update for ${order.orderNumber}:`, err.message);
+      }
+    },
   );
   return delivery;
 }
@@ -290,7 +357,9 @@ export async function collectCash(deliveryId, { amountPaise }, rider, req) {
 
     order = await Order.findById(delivery.order).session(session);
     payment = await Payment.findOne({ order: order._id }).session(session);
-    if (payment?.method !== PAYMENT_METHOD.CASH) throw conflict('This order is not being paid in cash.');
+    if (!payment) {
+      throw conflict('No bill or payment record exists yet for this order. Ask the store admin to prepare the bill first.');
+    }
     if (![PAYMENT_STATUS.UNPAID, PAYMENT_STATUS.PENDING].includes(payment.status)) throw conflict('Payment for this order is already recorded.');
     if (amountPaise !== payment.amountPaise) {
       throw new AppError(422, 'VALIDATION_ERROR', `The amount must be exactly ${formatRupees(payment.amountPaise)}.`, {
@@ -298,6 +367,8 @@ export async function collectCash(deliveryId, { amountPaise }, rider, req) {
       });
     }
 
+    const switchedFromUpi = payment.method === PAYMENT_METHOD.UPI;
+    payment.method = PAYMENT_METHOD.CASH;
     payment.status = PAYMENT_STATUS.CASH_COLLECTED;
     payment.collectedBy = rider._id;
     payment.collectedAmountPaise = amountPaise;
@@ -310,7 +381,7 @@ export async function collectCash(deliveryId, { amountPaise }, rider, req) {
       action: AUDIT_ACTION.CASH_COLLECTED,
       entityType: 'Payment',
       entityId: payment._id,
-      metadata: { orderNumber: order.orderNumber, amountPaise },
+      metadata: { orderNumber: order.orderNumber, amountPaise, switchedFromUpi },
       req,
       session,
     });
@@ -354,7 +425,9 @@ export async function confirmOnlinePayment(deliveryId, rider, req) {
 
     order = await Order.findById(delivery.order).session(session);
     payment = await Payment.findOne({ order: order._id }).session(session);
-    if (!payment) throw notFound('Payment record not found.');
+    if (!payment) {
+      throw conflict('No bill or payment record exists yet for this order. Ask the store admin to prepare the bill first.');
+    }
     if ([PAYMENT_STATUS.PAID, PAYMENT_STATUS.CASH_COLLECTED, PAYMENT_STATUS.SETTLED].includes(payment.status)) {
       throw conflict('Payment for this order is already confirmed.');
     }
@@ -523,7 +596,7 @@ export async function deleteDelivery(id, admin, req) {
   if (!delivery) throw deliveryNotFound();
 
   await Delivery.findByIdAndDelete(delivery._id);
-  await Order.findByIdAndUpdate(delivery.order, { $unset: { currentRider: 1 } });
+  await Order.findByIdAndUpdate(delivery.order, { $unset: { currentRider: 1, delivery: 1 } });
   await recordAudit({
     actor: admin,
     action: AUDIT_ACTION.DELIVERY_DELETED,
@@ -543,7 +616,7 @@ export async function deleteDeliveries(ids, admin, req) {
 
   const orderIds = deliveries.map((d) => d.order);
   await Delivery.deleteMany({ _id: { $in: validIds } });
-  await Order.updateMany({ _id: { $in: orderIds } }, { $unset: { currentRider: 1 } });
+  await Order.updateMany({ _id: { $in: orderIds } }, { $unset: { currentRider: 1, delivery: 1 } });
 
   for (const del of deliveries) {
     await recordAudit({

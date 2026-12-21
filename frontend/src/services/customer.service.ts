@@ -113,6 +113,17 @@ export async function fetchCustomerOrderDetail(id: string): Promise<OrderDetail>
   return response.data.data.order
 }
 
+export async function addItemsToCustomerOrder(
+  id: string,
+  requestedItems: { description: string; quantity: number }[],
+): Promise<{ orderId: string; orderNumber: string; itemCount: number }> {
+  const response = await api.post<{
+    success: boolean
+    data: { orderId: string; orderNumber: string; itemCount: number }
+  }>(`/customers/me/orders/${id}/items`, { requestedItems })
+  return response.data.data
+}
+
 export async function cancelCustomerOrder(id: string, reason: string): Promise<void> {
   await api.post(`/customers/me/orders/${id}/cancel`, { reason })
 }

@@ -7,6 +7,7 @@ import {
 } from '../services/customer.service.js';
 import { getCustomerSummary } from '../services/dashboard.service.js';
 import {
+  addItemsToOrder as addItemsToOrderService,
   cancelOrder as cancelOrderService,
   createOrder as createOrderService,
   getOrderDetail,
@@ -103,6 +104,24 @@ export async function createOrder(req, res) {
       orderId: order.id,
       orderNumber: order.orderNumber,
       status: order.status,
+    },
+  });
+}
+
+export async function addOrderItems(req, res) {
+  const order = await addItemsToOrderService(
+    req.params.id,
+    req.validated.body.requestedItems,
+    req.user,
+    req,
+  );
+
+  return sendSuccess(res, {
+    message: 'Medicines added to your order.',
+    data: {
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      itemCount: order.requestedItems.length,
     },
   });
 }

@@ -51,11 +51,11 @@ export default function ResetPasswordPage() {
   if (!token) {
     return (
       <div className="rounded-card border border-border bg-surface p-5 shadow-card sm:p-8">
-        <h1 className="text-2xl font-bold text-text">This link is not valid</h1>
+        <h1 className="font-heading text-2xl md:text-[2rem] leading-[1.2] font-bold text-text">This link is not valid</h1>
         <p className="mt-2 text-sm text-text-secondary">Please request a new reset link and open it from your email.</p>
         <Link
           to="/forgot-password"
-          className="mt-4 inline-block text-sm font-semibold text-primary-dark underline underline-offset-2 hover:text-text"
+          className="mt-4 inline-block text-sm font-semibold text-primary underline underline-offset-2 hover:text-primary-dark"
         >
           Request a new link
         </Link>
@@ -65,7 +65,7 @@ export default function ResetPasswordPage() {
 
   return (
     <div className="rounded-card border border-border bg-surface p-5 shadow-card sm:p-8">
-      <h1 className="text-2xl font-bold text-text">Choose a new password</h1>
+      <h1 className="font-heading text-2xl md:text-[2rem] leading-[1.2] font-bold text-text">Choose a new password</h1>
       <p className="mt-1 text-sm text-text-secondary">This also logs you out on your other devices.</p>
 
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="mt-6 space-y-4">

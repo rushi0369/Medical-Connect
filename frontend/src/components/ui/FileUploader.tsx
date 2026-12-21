@@ -1,6 +1,5 @@
-import { Camera, Images, X } from 'lucide-react'
+import { Camera, Images, UploadCloud, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { secondaryButtonClasses } from './buttonStyles'
 
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 
@@ -53,59 +52,69 @@ export function FileUploader({ label, files, onChange, maxFiles = 10, maxSizeMb 
     setError(problems[0] ?? null)
     if (accepted.length > 0 && room > 0) onChange([...files, ...accepted.slice(0, room)])
 
-    // Allows the same file to be chosen again after it has been removed.
     if (cameraInput.current) cameraInput.current.value = ''
     if (galleryInput.current) galleryInput.current.value = ''
   }
 
   return (
     <div>
-      <p className="mb-1.5 text-sm font-medium text-text">{label}</p>
-      <div className="flex flex-wrap gap-2">
-        <label className={`${secondaryButtonClasses} cursor-pointer has-focus-visible:outline-2 has-focus-visible:outline-primary`}>
-          <Camera className="size-4" aria-hidden="true" />
-          Take a photo
-          <input
-            ref={cameraInput}
-            type="file"
-            accept={ACCEPTED_TYPES.join(',')}
-            capture="environment"
-            className="sr-only"
-            onChange={(event) => addFiles(event.target.files)}
-          />
-        </label>
-        <label className={`${secondaryButtonClasses} cursor-pointer has-focus-visible:outline-2 has-focus-visible:outline-primary`}>
-          <Images className="size-4" aria-hidden="true" />
-          Choose from gallery
-          <input
-            ref={galleryInput}
-            type="file"
-            accept={ACCEPTED_TYPES.join(',')}
-            multiple
-            className="sr-only"
-            onChange={(event) => addFiles(event.target.files)}
-          />
-        </label>
+      <p className="sr-only">{label}</p>
+      <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border-strong bg-background/60 px-4 py-6 text-center transition-colors hover:border-primary/60">
+        <span className="flex size-10 items-center justify-center rounded-full bg-primary-subtle text-primary-dark">
+          <UploadCloud className="size-5" aria-hidden="true" />
+        </span>
+        <p className="mt-2.5 text-xs font-medium text-text-secondary">
+          Upload clear photos of your prescription or medicine strips
+        </p>
+
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+          <label className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-[10px] border border-border-strong bg-surface px-4 font-heading text-xs font-semibold text-text shadow-xs transition-colors hover:border-primary-dark/40 hover:bg-primary-subtle/50 has-focus-visible:outline-2 has-focus-visible:outline-primary">
+            <Camera className="size-4 text-primary-dark" aria-hidden="true" />
+            Take Photo
+            <input
+              ref={cameraInput}
+              type="file"
+              accept={ACCEPTED_TYPES.join(',')}
+              capture="environment"
+              className="sr-only"
+              onChange={(event) => addFiles(event.target.files)}
+            />
+          </label>
+          <label className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-[10px] border border-border-strong bg-surface px-4 font-heading text-xs font-semibold text-text shadow-xs transition-colors hover:border-primary-dark/40 hover:bg-primary-subtle/50 has-focus-visible:outline-2 has-focus-visible:outline-primary">
+            <Images className="size-4 text-primary-dark" aria-hidden="true" />
+            Browse Gallery
+            <input
+              ref={galleryInput}
+              type="file"
+              accept={ACCEPTED_TYPES.join(',')}
+              multiple
+              className="sr-only"
+              onChange={(event) => addFiles(event.target.files)}
+            />
+          </label>
+        </div>
+
+        <p className="mt-3 text-[11px] text-text-muted tabular-nums">
+          JPG, PNG, or WEBP up to {maxSizeMb} MB each • {files.length} of {maxFiles} added
+        </p>
       </div>
-      <p className="mt-1 text-xs text-text-secondary">
-        JPG, PNG or WEBP, up to {maxSizeMb} MB each. {files.length} of {maxFiles} added.
-      </p>
+
       {error && (
-        <p role="alert" className="mt-1 text-xs font-medium text-danger">
+        <p role="alert" className="mt-2 text-xs font-medium text-danger-text">
           {error}
         </p>
       )}
 
       {previews.length > 0 && (
-        <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+        <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
           {previews.map(({ file, url }, index) => (
-            <li key={url} className="relative overflow-hidden rounded-control border border-border">
+            <li key={url} className="group relative overflow-hidden rounded-xl border border-border bg-surface shadow-xs">
               <img src={url} alt={`Preview of ${file.name}`} className="aspect-square w-full object-cover" />
               <button
                 type="button"
                 onClick={() => onChange(files.filter((_, position) => position !== index))}
                 aria-label={`Remove ${file.name}`}
-                className="absolute top-1 right-1 flex size-9 items-center justify-center rounded-full bg-text/80 text-surface hover:bg-text"
+                className="absolute top-1.5 right-1.5 flex size-8 items-center justify-center rounded-full bg-primary-dark/85 text-white shadow-card transition-colors hover:bg-danger"
               >
                 <X className="size-4" aria-hidden="true" />
               </button>

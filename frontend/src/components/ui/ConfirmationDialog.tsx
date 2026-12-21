@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { DangerButton, PrimaryButton, SecondaryButton } from './Button'
+import { DangerButton, OutlineButton, PrimaryButton } from './Button'
 import { Modal } from './Modal'
 
 interface ConfirmationDialogProps {
@@ -32,9 +32,9 @@ export function ConfirmationDialog({
       onClose={onCancel}
       footer={
         <>
-          <SecondaryButton onClick={onCancel} disabled={isLoading}>
+          <OutlineButton onClick={onCancel} disabled={isLoading}>
             Cancel
-          </SecondaryButton>
+          </OutlineButton>
           <ConfirmButton onClick={onConfirm} isLoading={isLoading}>
             {confirmLabel}
           </ConfirmButton>

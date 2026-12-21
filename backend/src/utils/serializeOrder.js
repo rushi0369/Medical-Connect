@@ -109,6 +109,13 @@ export function serializeAddress(address) {
   };
 }
 
+function formatShortLocation(addressSnapshot) {
+  if (!addressSnapshot) return null;
+  const parts = [addressSnapshot.area, addressSnapshot.city].filter(Boolean);
+  if (parts.length > 0) return parts.join(', ');
+  return addressSnapshot.fullAddress || null;
+}
+
 /** One row in an order list. */
 export function serializeOrderSummary(order, { viewerRole, invoice, payment, delivery } = {}) {
   return {
@@ -117,6 +124,7 @@ export function serializeOrderSummary(order, { viewerRole, invoice, payment, del
     status: order.status,
     createdAt: order.createdAt,
     updatedAt: order.updatedAt,
+    location: formatShortLocation(order.addressSnapshot),
     customer:
       viewerRole === ROLES.ADMIN && order.customer?.fullName
         ? { id: idOf(order.customer), fullName: order.customer.fullName, phone: order.customer.phone }
@@ -159,13 +167,26 @@ function allowedActions(order, { viewerRole, latestInvoice, payment, upiAvailabl
 
   if (viewerRole === ROLES.ADMIN) {
     const latest = latestInvoice?.status;
+    const isPaid =
+      payment &&
+      [PAYMENT_STATUS.PAID, PAYMENT_STATUS.CASH_COLLECTED, PAYMENT_STATUS.SETTLED].includes(payment.status);
+    const isTerminal = [ORDER_STATUS.DELIVERED, ORDER_STATUS.CANCELLED].includes(status);
     return {
       canStartReview: status === ORDER_STATUS.PENDING_ADMIN_REVIEW,
       canEditReview: status === ORDER_STATUS.UNDER_REVIEW,
-      canEditBill: status === ORDER_STATUS.UNDER_REVIEW && latest !== INVOICE_STATUS.SENT,
+      canEditBill:
+        !isTerminal &&
+        !isPaid &&
+        status !== ORDER_STATUS.PENDING_ADMIN_REVIEW &&
+        !(status === ORDER_STATUS.WAITING_FOR_CUSTOMER_APPROVAL && latest === INVOICE_STATUS.SENT),
       canSendInvoice: status === ORDER_STATUS.UNDER_REVIEW && latest === INVOICE_STATUS.DRAFT,
       canWithdrawInvoice: status === ORDER_STATUS.WAITING_FOR_CUSTOMER_APPROVAL && latest === INVOICE_STATUS.SENT,
-      canAssignRider: status === ORDER_STATUS.CONFIRMED,
+      canAssignRider: [
+        ORDER_STATUS.PENDING_ADMIN_REVIEW,
+        ORDER_STATUS.UNDER_REVIEW,
+        ORDER_STATUS.WAITING_FOR_CUSTOMER_APPROVAL,
+        ORDER_STATUS.CONFIRMED,
+      ].includes(status),
       canReassignRider: [
         ORDER_STATUS.RIDER_ASSIGNED,
         ORDER_STATUS.OUT_FOR_DELIVERY,

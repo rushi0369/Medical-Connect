@@ -8,7 +8,9 @@ import { LoadingState } from '../../components/ui/LoadingState'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Pagination } from '../../components/ui/Pagination'
 import { StatusBadge, type StatusTone } from '../../components/ui/StatusBadge'
+import { ViewModeToggle } from '../../components/ui/ViewModeToggle'
 import { useAsyncData } from '../../hooks/useAsyncData'
+import { useViewMode } from '../../hooks/useViewMode'
 import { fetchCustomerInvoices } from '../../services/customer.service'
 import type { InvoiceStatus } from '../../types/invoice'
 import { getErrorMessage } from '../../utils/apiError'
@@ -26,6 +28,7 @@ const INVOICE_STATUS_TONE: Record<InvoiceStatus, { label: string; tone: StatusTo
 export default function CustomerBillsPage() {
   const [page, setPage] = useState(1)
   const [status, setStatus] = useState('')
+  const [viewMode, setViewMode] = useViewMode('ck-view:customer-bills')
 
   const { data, error, isLoading, reload } = useAsyncData(
     () =>
@@ -45,6 +48,7 @@ export default function CustomerBillsPage() {
       <PageHeader
         title="My Bills & Invoices"
         description="Review bills sent by the store, view pricing breakdown, approve orders, and download PDF receipts."
+        actions={<ViewModeToggle value={viewMode} onChange={setViewMode} />}
       />
 
       {/* Filter Tabs */}
@@ -89,7 +93,13 @@ export default function CustomerBillsPage() {
         </DashboardCard>
       ) : (
         <div className="space-y-4">
-          <div className="divide-y divide-border rounded-control border border-border bg-surface">
+          <div
+            className={
+              viewMode === 'grid'
+                ? 'grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3'
+                : 'divide-y divide-border rounded-control border border-border bg-surface'
+            }
+          >
             {invoices.map((inv) => {
               const statusDisplay = INVOICE_STATUS_TONE[inv.status] ?? {
                 label: inv.status,
@@ -99,7 +109,11 @@ export default function CustomerBillsPage() {
               return (
                 <div
                   key={inv.id}
-                  className="flex flex-col gap-3 p-3.5 transition-colors hover:bg-surface-muted/40 sm:flex-row sm:items-center sm:justify-between sm:p-5"
+                  className={
+                    viewMode === 'grid'
+                      ? 'flex flex-col justify-between gap-4 rounded-2xl border border-border bg-surface p-5 shadow-card transition-all duration-150 hover:border-border-strong hover:shadow-card-hover'
+                      : 'flex flex-col gap-3 p-3.5 transition-colors hover:bg-surface-muted/40 sm:flex-row sm:items-center sm:justify-between sm:p-5'
+                  }
                 >
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2.5">

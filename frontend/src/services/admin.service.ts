@@ -23,15 +23,55 @@ export interface SaveInvoiceDraftInput {
   remarks?: string
 }
 
+export type CustomerListFilter = 'all' | 'active' | 'refill_due' | 'reminded' | 'inactive'
+export type CustomerListSort =
+  | 'newest'
+  | 'oldest'
+  | 'name_asc'
+  | 'name_desc'
+  | 'orders_desc'
+  | 'orders_asc'
+  | 'last_order_desc'
+  | 'last_order_asc'
+  | 'location_asc'
+  | 'location_desc'
+  | 'status_asc'
+  | 'status_desc'
+
+export type OrderListSort =
+  | 'newest'
+  | 'oldest'
+  | 'order_asc'
+  | 'order_desc'
+  | 'customer_asc'
+  | 'customer_desc'
+  | 'location_asc'
+  | 'location_desc'
+  | 'amount_desc'
+  | 'amount_asc'
+  | 'status_asc'
+  | 'status_desc'
+
+export interface AdminCustomerListCounts {
+  all: number
+  active: number
+  refillDue: number
+  reminded: number
+  inactive: number
+}
+
 export interface AdminCustomerListItem {
   id: string
   fullName: string
   phone: string
   email: string | null
+  location?: string | null
   isActive: boolean
   createdAt: string
   orderCount: number
   lastOrderAt: string | null
+  isRefillDue?: boolean
+  lastRefillReminderAt?: string | null
 }
 
 export interface AdminCustomerDetail {
@@ -48,9 +88,14 @@ export async function fetchAdminOrders(params?: {
   pageSize?: number
   status?: string
   search?: string
+  sort?: OrderListSort
 }): Promise<{ data: OrderSummary[]; meta: { page: number; pageSize: number; totalItems: number; totalPages: number } }> {
   const response = await api.get('/admin/orders', { params })
   return response.data
+}
+
+export async function cancelAdminOrder(id: string, reason: string): Promise<void> {
+  await api.post(`/admin/orders/${id}/cancel`, { reason })
 }
 
 export async function fetchAdminOrderDetail(id: string): Promise<OrderDetail> {
@@ -83,6 +128,16 @@ export async function purgeOldAdminOrders(input: {
 
 export async function saveAdminOrderReviewNotes(id: string, input: SaveReviewNotesInput): Promise<void> {
   await api.patch(`/admin/orders/${id}/review-notes`, input)
+}
+
+export async function fetchLastMedicinePrices(names: string[]): Promise<Record<string, number>> {
+  const clean = Array.from(new Set(names.map((n) => n.trim()).filter(Boolean)))
+  if (clean.length === 0) return {}
+  const response = await api.get<{ success: boolean; data: { prices: Record<string, number> } }>(
+    '/admin/medicines/last-prices',
+    { params: { names: clean.join(',') } },
+  )
+  return response.data.data.prices
 }
 
 export async function saveAdminInvoiceDraft(orderId: string, input: SaveInvoiceDraftInput): Promise<Invoice> {
@@ -136,7 +191,12 @@ export async function fetchAdminCustomers(params?: {
   page?: number
   pageSize?: number
   search?: string
-}): Promise<{ data: AdminCustomerListItem[]; meta: { page: number; pageSize: number; totalItems: number; totalPages: number } }> {
+  filter?: CustomerListFilter
+  sort?: CustomerListSort
+}): Promise<{
+  data: AdminCustomerListItem[]
+  meta: { page: number; pageSize: number; totalItems: number; totalPages: number; counts?: AdminCustomerListCounts }
+}> {
   const response = await api.get('/admin/customers', { params })
   return response.data
 }
@@ -173,8 +233,41 @@ export async function bulkDeleteAdminCustomers(customerIds: string[]): Promise<v
   await api.post('/admin/customers/bulk-delete', { customerIds })
 }
 
+export async function runAdminRefillCheck(): Promise<{
+  skipped: boolean
+  reason?: string
+  reminderDays: number
+  reminderMinutes?: number | null
+  checked: number
+  sentCount: number
+  emailedCount: number
+  whatsappCount: number
+  notifiedCount: number
+  skippedNoEmail: number
+  whatsappConfigured: boolean
+}> {
+  const response = await api.post('/admin/customers/refill-check')
+  return response.data.data
+}
+
+export async function sendAdminCustomerRefillEmail(
+  id: string,
+  input: { medicinesText?: string; helplinePhone?: string },
+): Promise<{ email: string; customerName: string; orderNumber: string }> {
+  const response = await api.post(`/admin/customers/${id}/refill-email`, input)
+  return response.data.data
+}
+
+export async function sendAdminCustomerRefillWhatsApp(
+  id: string,
+  input: { medicinesText?: string; helplinePhone?: string },
+): Promise<{ phone: string; recipient: string; messageId: string | null; customerName: string; orderNumber: string }> {
+  const response = await api.post(`/admin/customers/${id}/refill-whatsapp`, input)
+  return response.data.data
+}
+
 export async function fetchStoreSettings(): Promise<StoreSettingsData> {
-  const response = await api.get<{ success: boolean; data: StoreSettingsData }>('/settings')
+  const response = await api.get<{ success: boolean; data: StoreSettingsData }>('/admin/settings')
   return response.data.data
 }
 

@@ -16,8 +16,7 @@ export function verifyOrigin(req, _res, next) {
   if (
     !READ_ONLY_METHODS.has(req.method) &&
     origin &&
-    !allowed.includes(origin) &&
-    !origin.endsWith('.onrender.com')
+    !allowed.includes(origin)
   ) {
     return next(new AppError(403, 'ORIGIN_NOT_ALLOWED', 'Requests from this website are not allowed.'));
   }

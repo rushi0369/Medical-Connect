@@ -9,7 +9,7 @@ import {
   ROLES,
 } from '../config/constants.js';
 import { nextSequence } from '../models/Counter.js';
-import { Delivery, DeliveryEvent, Invoice, Order, Payment, User } from '../models/index.js';
+import { Delivery, DeliveryEvent, Invoice, Notification, Order, Payment, User } from '../models/index.js';
 import { publishOrderChange } from '../sockets/index.js';
 import { AppError } from '../utils/AppError.js';
 import { afterCommit } from '../utils/afterCommit.js';
@@ -134,7 +134,16 @@ export async function createOrder({ customer, data, files, req }) {
   }
 }
 
-export async function listOrders({ viewer, page, pageSize, statuses, search }) {
+const DB_SORT_MAP = {
+  newest: { createdAt: -1 },
+  oldest: { createdAt: 1 },
+  order_asc: { orderNumber: 1 },
+  order_desc: { orderNumber: -1 },
+  status_asc: { status: 1, createdAt: -1 },
+  status_desc: { status: -1, createdAt: -1 },
+};
+
+export async function listOrders({ viewer, page, pageSize, statuses, search, sort = 'newest' }) {
   const filter = {};
   if (viewer.role === ROLES.CUSTOMER) filter.customer = viewer._id;
   if (statuses?.length) filter.status = { $in: statuses };
@@ -149,28 +158,65 @@ export async function listOrders({ viewer, page, pageSize, statuses, search }) {
     filter.orderNumber = new RegExp(escapeRegex(search), 'i');
   }
 
-  const [orders, totalItems] = await Promise.all([
-    Order.find(filter)
-      .sort({ createdAt: -1 })
-      .skip((page - 1) * pageSize)
-      .limit(pageSize)
-      .populate('customer', 'fullName phone')
-      .populate('invoice', 'status grandTotalPaise')
-      .populate('payment', 'method status')
-      .populate({ path: 'delivery', select: 'rider', populate: { path: 'rider', select: 'fullName' } }),
-    Order.countDocuments(filter),
-  ]);
+  const dbSort = DB_SORT_MAP[sort];
+  if (dbSort) {
+    const [orders, totalItems] = await Promise.all([
+      Order.find(filter)
+        .sort(dbSort)
+        .skip((page - 1) * pageSize)
+        .limit(pageSize)
+        .populate('customer', 'fullName phone')
+        .populate('invoice', 'status grandTotalPaise')
+        .populate('payment', 'method status')
+        .populate({ path: 'delivery', select: 'rider', populate: { path: 'rider', select: 'fullName' } }),
+      Order.countDocuments(filter),
+    ]);
 
+    return {
+      orders: orders.map((order) =>
+        serializeOrderSummary(order, {
+          viewerRole: viewer.role,
+          invoice: order.invoice,
+          payment: order.payment,
+          delivery: order.delivery,
+        }),
+      ),
+      totalItems,
+    };
+  }
+
+  // Cross-collection sort (customer name, location, billed amount).
+  const allOrders = await Order.find(filter)
+    .sort({ createdAt: -1 })
+    .limit(1000)
+    .populate('customer', 'fullName phone')
+    .populate('invoice', 'status grandTotalPaise')
+    .populate('payment', 'method status')
+    .populate({ path: 'delivery', select: 'rider', populate: { path: 'rider', select: 'fullName' } });
+
+  const serialized = allOrders.map((order) =>
+    serializeOrderSummary(order, {
+      viewerRole: viewer.role,
+      invoice: order.invoice,
+      payment: order.payment,
+      delivery: order.delivery,
+    }),
+  );
+
+  serialized.sort((a, b) => {
+    if (sort === 'customer_asc') return (a.customer?.fullName ?? '').localeCompare(b.customer?.fullName ?? '');
+    if (sort === 'customer_desc') return (b.customer?.fullName ?? '').localeCompare(a.customer?.fullName ?? '');
+    if (sort === 'location_asc') return (a.location ?? '').localeCompare(b.location ?? '');
+    if (sort === 'location_desc') return (b.location ?? '').localeCompare(a.location ?? '');
+    if (sort === 'amount_asc') return (a.grandTotalPaise ?? -1) - (b.grandTotalPaise ?? -1);
+    if (sort === 'amount_desc') return (b.grandTotalPaise ?? -1) - (a.grandTotalPaise ?? -1);
+    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+  });
+
+  const start = (page - 1) * pageSize;
   return {
-    orders: orders.map((order) =>
-      serializeOrderSummary(order, {
-        viewerRole: viewer.role,
-        invoice: order.invoice,
-        payment: order.payment,
-        delivery: order.delivery,
-      }),
-    ),
-    totalItems,
+    orders: serialized.slice(start, start + pageSize),
+    totalItems: serialized.length,
   };
 }
 
@@ -250,6 +296,56 @@ export async function saveReviewNotes(id, changes, admin, req) {
   });
 
   await afterCommit(() => publishOrderChange(order));
+  return order;
+}
+
+export async function addItemsToOrder(id, requestedItems, customer, req) {
+  let order;
+  await mongoose.connection.transaction(async (session) => {
+    order = await findOrderForViewer(id, customer, session);
+    if (![ORDER_STATUS.PENDING_ADMIN_REVIEW, ORDER_STATUS.UNDER_REVIEW].includes(order.status)) {
+      throw conflict('Extra medicines can only be added while the store is still reviewing your request.');
+    }
+
+    for (const item of requestedItems) {
+      order.requestedItems.push({
+        description: item.description,
+        quantity: item.quantity,
+      });
+    }
+
+    order.statusHistory.push({
+      status: order.status,
+      actor: customer._id,
+      actorRole: customer.role,
+      note: `Added ${requestedItems.length} more medicine(s): ${requestedItems.map((i) => `${i.description} (x${i.quantity})`).join(', ')}`,
+      at: new Date(),
+    });
+
+    await order.save({ session });
+    await recordAudit({
+      actor: customer,
+      action: AUDIT_ACTION.ORDER_REVIEW_UPDATED,
+      entityType: 'Order',
+      entityId: order._id,
+      metadata: { orderNumber: order.orderNumber, addedItems: requestedItems.length },
+      req,
+      session,
+    });
+  });
+
+  await afterCommit(
+    () =>
+      notify({
+        to: 'admins',
+        type: NOTIFICATION_TYPE.NEW_ORDER,
+        title: `Customer updated ${order.orderNumber}`,
+        message: `${customer.fullName} added ${requestedItems.length} more medicine(s) to ${order.orderNumber}.`,
+        order,
+      }),
+    () => publishOrderChange(order),
+  );
+
   return order;
 }
 
@@ -403,6 +499,7 @@ export async function deleteOrder(id, admin, req) {
     await Invoice.deleteMany({ order: order._id }).session(session);
     await Delivery.deleteMany({ order: order._id }).session(session);
     await Payment.deleteMany({ order: order._id }).session(session);
+    await Notification.deleteMany({ order: order._id }).session(session);
     await Order.findByIdAndDelete(order._id).session(session);
 
     await recordAudit({
@@ -442,6 +539,7 @@ export async function deleteOrders(ids, admin, req) {
     await Invoice.deleteMany({ order: { $in: orderIds } }).session(session);
     await Delivery.deleteMany({ order: { $in: orderIds } }).session(session);
     await Payment.deleteMany({ order: { $in: orderIds } }).session(session);
+    await Notification.deleteMany({ order: { $in: orderIds } }).session(session);
     await Order.deleteMany({ _id: { $in: orderIds } }).session(session);
 
     for (const order of orders) {
@@ -490,6 +588,7 @@ export async function purgeOldOrders({ days = 30, scope = 'ALL' }, admin, req) {
     await Invoice.deleteMany({ order: { $in: orderIds } }).session(session);
     await Delivery.deleteMany({ order: { $in: orderIds } }).session(session);
     await Payment.deleteMany({ order: { $in: orderIds } }).session(session);
+    await Notification.deleteMany({ order: { $in: orderIds } }).session(session);
     await Order.deleteMany({ _id: { $in: orderIds } }).session(session);
 
     await recordAudit({

@@ -17,21 +17,21 @@ export function BottomNav({ items }: { items: NavItem[] }) {
                 to={item.to as string}
                 end={item.end}
                 className={({ isActive }) =>
-                  `flex min-h-16 flex-col items-center justify-center gap-1 py-1.5 transition-colors ${
-                    isActive ? 'font-semibold text-primary-dark' : 'text-text-secondary hover:text-text'
+                  `flex min-h-16 flex-col items-center justify-center gap-1 py-1.5 transition-colors duration-150 ${
+                    isActive ? 'font-semibold text-primary' : 'text-text-muted hover:text-text'
                   }`
                 }
               >
                 {({ isActive }) => (
                   <>
                     <span
-                      className={`flex h-7 w-12 items-center justify-center rounded-full transition-colors ${
-                        isActive ? 'bg-primary-light/80 text-primary-dark' : ''
+                      className={`flex h-7 w-12 items-center justify-center rounded-full transition-colors duration-150 ${
+                        isActive ? 'bg-primary text-white' : ''
                       }`}
                     >
                       <item.icon className="size-5 shrink-0" aria-hidden="true" />
                     </span>
-                    <span className="truncate text-center w-full px-0.5 text-[11px] leading-tight">
+                    <span className="w-full truncate px-0.5 text-center text-[11px] leading-tight">
                       {item.shortLabel || item.label}
                     </span>
                   </>

@@ -79,7 +79,7 @@ export async function deleteRider(req, res) {
 }
 
 export async function bulkDeleteRiders(req, res) {
-  const { riderIds } = req.body || {};
+  const { riderIds } = req.validated.body;
   const result = await riderService.deleteRiders(riderIds, req.user, req);
   return sendSuccess(res, {
     message: `Successfully deleted ${result.deletedCount} rider(s) from database.`,

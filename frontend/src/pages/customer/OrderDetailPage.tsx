@@ -13,7 +13,8 @@ import {
   XCircle,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
+import { AnimatedCheckmark } from '../../components/ui/AnimatedCheckmark'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../components/ui/Button'
 import { DashboardCard } from '../../components/ui/DashboardCard'
 import { ErrorState } from '../../components/ui/ErrorState'
@@ -37,6 +38,7 @@ import type { StoreSettingsData } from '../../types/invoice'
 import { getErrorMessage } from '../../utils/apiError'
 import { formatDateTime, formatPaise } from '../../utils/format'
 import { ORDER_STATUS_DISPLAY } from '../../utils/statusLabels'
+import { AddOrderItemsModal } from './AddOrderItemsModal'
 import { downloadInvoicePdf } from '../../utils/downloadPdf'
 
 const TIMELINE_STEPS: { status: OrderStatus; label: string; description: string }[] = [
@@ -50,6 +52,8 @@ const TIMELINE_STEPS: { status: OrderStatus; label: string; description: string 
 
 export default function OrderDetailPage() {
   const { id } = useParams<{ id: string }>()
+  const [searchParams] = useSearchParams()
+  const isNewlyPlaced = searchParams.get('placed') === '1'
   const showToast = useToast()
 
   const { data: order, error, isLoading, reload } = useAsyncData(
@@ -61,6 +65,7 @@ export default function OrderDetailPage() {
 
   // Cancellation Modal state
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false)
+  const [isAddItemsModalOpen, setIsAddItemsModalOpen] = useState(false)
   const [cancelReason, setCancelReason] = useState('')
   const [isCancelling, setIsCancelling] = useState(false)
   const [cancelError, setCancelError] = useState<string | null>(null)
@@ -189,13 +194,19 @@ export default function OrderDetailPage() {
         title={`Order ${order.orderNumber}`}
         description={`Placed on ${formatDateTime(order.createdAt)}`}
         actions={
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <StatusBadge tone={statusInfo.tone}>{statusInfo.label}</StatusBadge>
 
-            {order.status === 'DELIVERED' && (
+            {(order.status === 'PENDING_ADMIN_REVIEW' || order.status === 'UNDER_REVIEW') && (
+              <SecondaryButton onClick={() => setIsAddItemsModalOpen(true)} className="text-xs">
+                + Add Item
+              </SecondaryButton>
+            )}
+
+            {(order.status === 'DELIVERED' || order.status === 'CANCELLED') && (
               <Link to={`/customer/requests/new?reorder=${order.id}`}>
                 <PrimaryButton icon={RotateCw} className="text-xs">
-                  Repeat Order
+                  {order.status === 'CANCELLED' ? 'Reorder' : 'Repeat Order'}
                 </PrimaryButton>
               </Link>
             )}
@@ -215,6 +226,23 @@ export default function OrderDetailPage() {
         }
       />
 
+      {/* Order Request Confirmation Banner */}
+      {isNewlyPlaced && order.status === 'PENDING_ADMIN_REVIEW' && (
+        <div className="mb-6 rounded-card border border-success/30 bg-success-subtle p-4 text-sm text-success">
+          <div className="flex items-start gap-3">
+            <AnimatedCheckmark className="size-6 shrink-0 text-success mt-0.5" />
+            <div>
+              <h4 className="font-heading font-semibold text-success">
+                Medicine Request Submitted ({order.orderNumber})
+              </h4>
+              <p className="mt-0.5 text-xs text-success/90">
+                Your prescription request has been received by CK Medical. We will review stock and prepare your bill shortly.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Action Required Banner when waiting for approval */}
       {order.status === 'WAITING_FOR_CUSTOMER_APPROVAL' && order.invoice && (
         <div className="mb-6 rounded-control border border-warning/40 bg-warning-subtle/50 p-4 text-sm text-text">
@@ -232,9 +260,9 @@ export default function OrderDetailPage() {
 
       {/* Order Delivered & Received Celebration Banner */}
       {order.status === 'DELIVERED' && (
-        <div className="mb-6 rounded-control border border-success/40 bg-success-subtle/60 p-4 text-sm text-text flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="mb-6 rounded-card border border-success/40 bg-success-subtle p-4 text-sm text-text flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="flex items-start gap-3">
-            <CheckCircle2 className="size-6 text-success shrink-0 mt-0.5" />
+            <AnimatedCheckmark className="size-6 text-success shrink-0 mt-0.5" />
             <div>
               <h4 className="font-heading font-bold text-text text-base">
                 Order Delivered & Received!
@@ -805,6 +833,13 @@ export default function OrderDetailPage() {
           </div>
         )}
       </Modal>
+      <AddOrderItemsModal
+        orderId={isAddItemsModalOpen ? order.id : null}
+        orderNumber={order.orderNumber}
+        existingItems={order.requestedItems}
+        onClose={() => setIsAddItemsModalOpen(false)}
+        onAdded={reload}
+      />
     </>
   )
 }

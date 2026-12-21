@@ -1,18 +1,28 @@
-import { AlertTriangle, Check, Copy, Eye, KeyRound, MessageCircle, Pencil, Trash2, Users } from 'lucide-react'
+import {
+  AlertTriangle,
+  BellRing,
+  Check,
+  Copy,
+  Mail,
+  MessageCircle,
+  Search,
+  Trash2,
+  Users,
+} from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../components/ui/Button'
-import { DashboardCard } from '../../components/ui/DashboardCard'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { ErrorState } from '../../components/ui/ErrorState'
 import { controlClasses } from '../../components/ui/Field'
 import { LoadingState } from '../../components/ui/LoadingState'
 import { Modal } from '../../components/ui/Modal'
-import { PageHeader } from '../../components/ui/PageHeader'
-import { Pagination } from '../../components/ui/Pagination'
+import { NumberedPagination, SortableHeader } from '../../components/ui/NumberedPagination'
 import { StatusBadge } from '../../components/ui/StatusBadge'
+import { ViewModeToggle } from '../../components/ui/ViewModeToggle'
 import { useAsyncData } from '../../hooks/useAsyncData'
 import { useToast } from '../../hooks/useToast'
+import { useViewMode } from '../../hooks/useViewMode'
 import {
   bulkDeleteAdminCustomers,
   deleteAdminCustomer,
@@ -20,31 +30,59 @@ import {
   fetchAdminCustomers,
   fetchStoreSettings,
   resetAdminCustomerPassword,
+  runAdminRefillCheck,
+  sendAdminCustomerRefillEmail,
+  sendAdminCustomerRefillWhatsApp,
   updateAdminCustomer,
   type AdminCustomerDetail,
   type AdminCustomerListItem,
+  type CustomerListFilter,
+  type CustomerListSort,
 } from '../../services/admin.service'
 import { getErrorMessage } from '../../utils/apiError'
 import { formatDate, formatDateTime } from '../../utils/format'
 import { ORDER_STATUS_DISPLAY } from '../../utils/statusLabels'
+import { CustomerRowMenu } from './CustomerRowMenu'
+
+const FILTER_TABS: { key: CustomerListFilter; label: string; countKey: 'all' | 'active' | 'refillDue' | 'reminded' | 'inactive' }[] = [
+  { key: 'all', label: 'All Customers', countKey: 'all' },
+  { key: 'active', label: 'Active', countKey: 'active' },
+  { key: 'refill_due', label: 'Refill Due', countKey: 'refillDue' },
+  { key: 'reminded', label: 'Reminded', countKey: 'reminded' },
+  { key: 'inactive', label: 'Inactive', countKey: 'inactive' },
+]
+
+function getCustomerStatusBadge(c: AdminCustomerListItem) {
+  if (!c.isActive) return { label: 'INACTIVE', classes: 'bg-surface-muted text-text-muted' }
+  if (c.isRefillDue) return { label: 'REFILL DUE', classes: 'bg-warning-subtle text-warning' }
+  if (c.lastRefillReminderAt) return { label: 'REMINDED', classes: 'bg-primary-subtle text-success' }
+  return { label: 'ACTIVE', classes: 'bg-primary-subtle text-success' }
+}
 
 export default function AdminCustomersPage() {
   const showToast = useToast()
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState<CustomerListFilter>('all')
+  const [sortBy, setSortBy] = useState<CustomerListSort>('newest')
+  const [viewMode, setViewMode] = useViewMode('ck-view:admin-customers')
+  const [activeMenuCustomerId, setActiveMenuCustomerId] = useState<string | null>(null)
 
   const { data, error, isLoading, reload } = useAsyncData(
     () =>
       fetchAdminCustomers({
         page,
-        pageSize: 15,
+        pageSize: 10,
         search: search.trim() || undefined,
+        filter: statusFilter,
+        sort: sortBy,
       }),
-    [page, search],
+    [page, search, statusFilter, sortBy],
   )
 
   const customers = data?.data ?? []
   const meta = data?.meta
+  const counts = meta?.counts
 
   // Modal customer detail state
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null)
@@ -73,6 +111,10 @@ export default function AdminCustomersPage() {
 
   // Refill Reminder State
   const [refillCustomer, setRefillCustomer] = useState<AdminCustomerListItem | null>(null)
+  const [sendingRefillEmail, setSendingRefillEmail] = useState(false)
+  const [sendingRefillWhatsApp, setSendingRefillWhatsApp] = useState(false)
+  const [isWhatsAppApiReady, setIsWhatsAppApiReady] = useState(false)
+  const [runningRefillCheck, setRunningRefillCheck] = useState(false)
   const [refillMedicines, setRefillMedicines] = useState('Dolo – 10 Tablets')
   const [storePhone, setStorePhone] = useState('9876543210')
   const [loadingRefillData, setLoadingRefillData] = useState(false)
@@ -166,6 +208,7 @@ To add other medicines, simply send their names or a prescription photo.
       if (settingsRes?.contactPhone) {
         setStorePhone(settingsRes.contactPhone)
       }
+      setIsWhatsAppApiReady(Boolean(settingsRes?.isWhatsAppConfigured))
 
       if (detailRes && detailRes.orders && detailRes.orders.length > 0) {
         const latestOrder = detailRes.orders[0]
@@ -210,6 +253,59 @@ To add other medicines, simply send their names or a prescription photo.
     setIsCopied(true)
     showToast('Refill reminder copied to clipboard!', 'success')
     setTimeout(() => setIsCopied(false), 2500)
+  }
+
+  async function handleSendRefillEmail() {
+    if (!refillCustomer) return
+    setSendingRefillEmail(true)
+    try {
+      const res = await sendAdminCustomerRefillEmail(refillCustomer.id, {
+        medicinesText: refillMedicines,
+        helplinePhone: storePhone,
+      })
+      showToast(`Refill reminder email sent to ${res.email}!`, 'success')
+      reload()
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Failed to send refill email.'), 'error')
+    } finally {
+      setSendingRefillEmail(false)
+    }
+  }
+
+  async function handleSendRefillWhatsAppApi() {
+    if (!refillCustomer) return
+    setSendingRefillWhatsApp(true)
+    try {
+      const res = await sendAdminCustomerRefillWhatsApp(refillCustomer.id, {
+        medicinesText: refillMedicines,
+        helplinePhone: storePhone,
+      })
+      showToast(`WhatsApp refill sent automatically to ${res.phone}!`, 'success')
+      reload()
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Failed to send WhatsApp via Cloud API.'), 'error')
+    } finally {
+      setSendingRefillWhatsApp(false)
+    }
+  }
+
+  async function handleRunAutoRefillCheck() {
+    setRunningRefillCheck(true)
+    try {
+      const res = await runAdminRefillCheck()
+      const ruleLabel = res.reminderMinutes ? `${res.reminderMinutes}-minute rule` : `${res.reminderDays}-day rule`
+      showToast(
+        res.sentCount > 0
+          ? `Sent ${res.sentCount} refill reminder(s) (${res.emailedCount} emailed, ${res.whatsappCount} WhatsApp).`
+          : `Checked all customers (${ruleLabel}) — no overdue refills due right now.`,
+        'success',
+      )
+      reload()
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Failed to run auto-refill check.'), 'error')
+    } finally {
+      setRunningRefillCheck(false)
+    }
   }
 
   async function openCustomerDetail(c: AdminCustomerListItem) {
@@ -271,6 +367,21 @@ To add other medicines, simply send their names or a prescription photo.
     setDeletingCustomer(c)
   }
 
+  async function handleToggleCustomerActive(c: AdminCustomerListItem) {
+    try {
+      await updateAdminCustomer(c.id, { isActive: !c.isActive })
+      showToast(
+        c.isActive
+          ? `${c.fullName} set to Inactive.`
+          : `${c.fullName} set to Active.`,
+        'success',
+      )
+      reload()
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Failed to update customer status.'), 'error')
+    }
+  }
+
   async function handleConfirmDelete() {
     if (!deletingCustomer) return
     setDeleting(true)
@@ -321,193 +432,361 @@ To add other medicines, simply send their names or a prescription photo.
     }
   }
 
-  return (
-    <>
-      <PageHeader
-        title="Customer Management"
-        description="View registered medical store customers, edit details, and manage customer records."
-      />
+  function toggleSort(ascKey: CustomerListSort, descKey: CustomerListSort) {
+    setPage(1)
+    setSortBy((current) => (current === ascKey ? descKey : ascKey))
+  }
 
-      <div className="mb-6 max-w-md">
-        <input
-          placeholder="Search by customer name or mobile number..."
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value)
-            setPage(1)
-          }}
-          className={`h-11 ${controlClasses}`}
-        />
+  function getSortDirection(ascKey: CustomerListSort, descKey: CustomerListSort): 'asc' | 'desc' | null {
+    if (sortBy === ascKey) return 'asc'
+    if (sortBy === descKey) return 'desc'
+    return null
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Clean Toolbar (matching Order Management UI) */}
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div>
+          <h1 className="font-heading text-2xl font-bold tracking-tight text-text sm:text-[28px]">
+            Customers
+          </h1>
+          <p className="mt-0.5 text-sm text-text-muted">
+            View registered customers, order counts, locations, and refill reminders.
+          </p>
+        </div>
+
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+          <div className="relative w-full sm:w-64">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-muted"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              aria-label="Search customers"
+              placeholder="Search name, phone, email..."
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value)
+                setPage(1)
+              }}
+              className="h-10 w-full rounded-xl border border-border bg-surface pl-9 pr-3 text-sm text-text placeholder:text-text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+            />
+          </div>
+
+          <ViewModeToggle value={viewMode} onChange={setViewMode} />
+
+          <button
+            type="button"
+            onClick={handleRunAutoRefillCheck}
+            disabled={runningRefillCheck}
+            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-primary-dark/30 bg-primary-dark px-4 text-xs font-semibold text-white shadow-card transition-colors hover:bg-primary disabled:opacity-60"
+          >
+            <BellRing className="size-3.5" aria-hidden="true" />
+            <span>{runningRefillCheck ? 'Checking...' : 'Run Refill Check'}</span>
+          </button>
+        </div>
       </div>
 
+      {/* Status Filter Pills */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Filter customers">
+        {FILTER_TABS.map((tab) => {
+          const isActive = statusFilter === tab.key
+          const tabCount = counts?.[tab.countKey]
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => {
+                setStatusFilter(tab.key)
+                setPage(1)
+                setSelectedCustomerIds([])
+              }}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors duration-150 ${
+                isActive
+                  ? 'bg-primary-dark text-white shadow-card'
+                  : 'border border-border bg-surface text-text-secondary hover:border-border-strong hover:text-text'
+              }`}
+            >
+              <span>{tab.label}</span>
+              {tabCount !== undefined && (
+                <span
+                  className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold tabular-nums ${
+                    isActive ? 'bg-white/20 text-white' : 'bg-surface-muted text-text-muted'
+                  }`}
+                >
+                  {tabCount}
+                </span>
+              )}
+            </button>
+          )
+        })}
+      </div>
+
+      {/* Floating Bulk Selection Bar */}
+      {selectedCustomerIds.length > 0 && (
+        <div className="animate-auth-fade-up flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary-light bg-primary-subtle px-4 py-2.5">
+          <span className="text-xs font-semibold text-primary-dark tabular-nums">
+            {selectedCustomerIds.length} customer(s) selected
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSelectedCustomerIds([])}
+              className="rounded-lg px-3 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:bg-surface"
+            >
+              Clear
+            </button>
+            <DangerButton
+              icon={Trash2}
+              onClick={() => setIsBulkDeleteModalOpen(true)}
+              className="min-h-9 px-3 py-1.5 text-xs"
+            >
+              Delete Selected
+            </DangerButton>
+          </div>
+        </div>
+      )}
+
       {error ? (
-        <DashboardCard>
-          <ErrorState message={getErrorMessage(error)} onRetry={reload} />
-        </DashboardCard>
+        <ErrorState message={getErrorMessage(error)} onRetry={reload} />
       ) : isLoading ? (
         <LoadingState label="Loading customers..." />
       ) : customers.length === 0 ? (
-        <DashboardCard>
+        <div className="rounded-2xl border border-border bg-surface p-10 shadow-card">
           <EmptyState
             icon={Users}
-            title={search ? 'No customers match your search' : 'No registered customers yet'}
-            message="Customers who create an account or place requests will be listed here."
+            title={search || statusFilter !== 'all' ? 'No customers match this filter' : 'No registered customers yet'}
+            message={
+              search || statusFilter !== 'all'
+                ? 'Try clearing your search or switching to All Customers.'
+                : 'Customers who create an account or place requests will appear here.'
+            }
           />
-        </DashboardCard>
+        </div>
       ) : (
-        <div className="space-y-4">
-          {/* Select All and Bulk Actions Toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-border bg-surface px-4 py-3 shadow-xs">
-            <label className="inline-flex items-center gap-2.5 text-xs font-semibold text-text cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={isAllCustomersSelected}
-                onChange={toggleSelectAllCustomers}
-                className="size-4 rounded border-border text-primary focus:ring-primary cursor-pointer"
-              />
-              <span>
-                Select All ({customers.length} on this page)
-              </span>
-            </label>
-
-            {selectedCustomerIds.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2.5">
-                <span className="text-xs font-medium text-text-secondary">
-                  <strong className="text-text">{selectedCustomerIds.length}</strong> customer(s) selected
+        <>
+          {/* Desktop Floating-Row Sortable Table (identical style to Orders) */}
+          <div className={viewMode === 'list' ? 'hidden lg:block' : 'hidden'}>
+            <div className="overflow-visible">
+              {/* Header Row */}
+              <div className="grid grid-cols-[36px_1.25fr_1fr_1.4fr_1.05fr_0.75fr_0.95fr_52px] items-center gap-3 px-5 py-3">
+                <div className="flex items-center">
+                  <input
+                    type="checkbox"
+                    checked={isAllCustomersSelected}
+                    onChange={toggleSelectAllCustomers}
+                    aria-label="Select all customers on this page"
+                    className="size-4 cursor-pointer rounded border-border-strong text-primary-dark focus:ring-primary"
+                  />
+                </div>
+                <SortableHeader
+                  label="Customer Name"
+                  direction={getSortDirection('name_asc', 'name_desc')}
+                  onClick={() => toggleSort('name_asc', 'name_desc')}
+                />
+                <SortableHeader
+                  label="Phone"
+                  direction={getSortDirection('oldest', 'newest')}
+                  onClick={() => toggleSort('oldest', 'newest')}
+                />
+                <span className="font-heading text-xs font-semibold tracking-wide text-text">
+                  Email
                 </span>
-                <DangerButton
-                  icon={Trash2}
-                  onClick={() => setIsBulkDeleteModalOpen(true)}
-                  className="text-xs py-1.5 px-3"
-                >
-                  Delete Selected ({selectedCustomerIds.length})
-                </DangerButton>
+                <SortableHeader
+                  label="Location"
+                  direction={getSortDirection('location_asc', 'location_desc')}
+                  onClick={() => toggleSort('location_asc', 'location_desc')}
+                />
+                <SortableHeader
+                  label="Orders"
+                  direction={getSortDirection('orders_asc', 'orders_desc')}
+                  onClick={() => toggleSort('orders_asc', 'orders_desc')}
+                />
+                <SortableHeader
+                  label="Status"
+                  direction={getSortDirection('status_asc', 'status_desc')}
+                  onClick={() => toggleSort('status_asc', 'status_desc')}
+                />
+                <span className="sr-only">Actions</span>
               </div>
-            )}
+
+              {/* Floating Rows */}
+              <div className="space-y-1.5">
+                {customers.map((c) => {
+                  const badge = getCustomerStatusBadge(c)
+                  const isSelected = selectedCustomerIds.includes(c.id)
+                  const isRowElevated = activeMenuCustomerId === c.id
+
+                  return (
+                    <div
+                      key={c.id}
+                      className={`grid grid-cols-[36px_1.25fr_1fr_1.4fr_1.05fr_0.75fr_0.95fr_52px] items-center gap-3 rounded-xl border bg-surface px-5 py-4 transition-all duration-150 ${
+                        isRowElevated
+                          ? 'relative z-20 border-border-strong shadow-overlay'
+                          : isSelected
+                          ? 'border-primary/40 bg-primary-subtle/30 shadow-card'
+                          : 'border-border/70 shadow-[0_1px_2px_rgba(15,42,29,0.03)] hover:z-10 hover:border-border-strong hover:shadow-card-hover'
+                      }`}
+                    >
+                      <div className="flex items-center">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSelectOneCustomer(c.id)}
+                          aria-label={`Select ${c.fullName}`}
+                          className="size-4 cursor-pointer rounded border-border-strong text-primary-dark focus:ring-primary"
+                        />
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => openCustomerDetail(c)}
+                        className="truncate text-left font-heading text-[13px] font-semibold text-text transition-colors hover:text-primary"
+                      >
+                        {c.fullName}
+                      </button>
+
+                      <span className="truncate text-[13px] text-text-secondary tabular-nums">
+                        {c.phone}
+                      </span>
+
+                      <span className="truncate text-[13px] text-text-secondary">
+                        {c.email || '—'}
+                      </span>
+
+                      <span className="truncate text-[13px] text-text-secondary">
+                        {c.location || '—'}
+                      </span>
+
+                      <span className="truncate text-[13px] font-semibold text-text tabular-nums">
+                        {c.orderCount}
+                      </span>
+
+                      <div>
+                        <span
+                          className={`inline-flex items-center justify-center rounded-md px-3 py-1.5 font-heading text-[11px] font-bold tracking-wider uppercase whitespace-nowrap ${badge.classes}`}
+                        >
+                          {badge.label}
+                        </span>
+                      </div>
+
+                      <CustomerRowMenu
+                        customerName={c.fullName}
+                        phone={c.phone}
+                        isActive={c.isActive}
+                        isResettingPassword={isResettingPassword}
+                        onOpenChange={(open) => setActiveMenuCustomerId(open ? c.id : null)}
+                        onSendRefill={() => openRefillModal(c)}
+                        onViewHistory={() => openCustomerDetail(c)}
+                        onEdit={() => handleStartEdit(c)}
+                        onResetPassword={() => handleResetPassword(c)}
+                        onToggleActive={() => handleToggleCustomerActive(c)}
+                        onDelete={() => handleStartDelete(c)}
+                      />
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
           </div>
 
-          <div className="overflow-x-auto rounded-control border border-border bg-surface">
-            <table className="w-full min-w-[46rem] text-left text-sm">
-              <thead className="border-b border-border bg-surface-muted/50 text-xs text-text-secondary">
-                <tr>
-                  <th className="p-4 w-10">
-                    <input
-                      type="checkbox"
-                      checked={isAllCustomersSelected}
-                      onChange={toggleSelectAllCustomers}
-                      className="size-4 rounded border-border text-primary focus:ring-primary cursor-pointer"
-                      title="Select all on this page"
-                    />
-                  </th>
-                  <th className="p-4 font-semibold">Customer</th>
-                  <th className="p-4 font-semibold">Contact</th>
-                  <th className="p-4 font-semibold text-center">Orders Placed</th>
-                  <th className="p-4 font-semibold">Last Order</th>
-                  <th className="p-4 font-semibold">Joined</th>
-                  <th className="p-4 font-semibold text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/60">
-                {customers.map((c) => (
-                  <tr
-                    key={c.id}
-                    className={`transition ${selectedCustomerIds.includes(c.id) ? 'bg-primary-subtle/30' : 'hover:bg-surface-muted/30'
-                      }`}
-                  >
-                    <td className="p-4">
+          {/* Grid View (Desktop/Tablet) + Mobile Stacked Cards */}
+          <div
+            className={
+              viewMode === 'grid'
+                ? 'grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3'
+                : 'space-y-3 lg:hidden'
+            }
+          >
+            {customers.map((c) => {
+              const badge = getCustomerStatusBadge(c)
+              const isSelected = selectedCustomerIds.includes(c.id)
+
+              return (
+                <div
+                  key={c.id}
+                  className={`rounded-2xl border bg-surface p-4 shadow-card transition-colors ${
+                    isSelected ? 'border-primary/50 bg-primary-subtle/20' : 'border-border'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 items-start gap-2.5">
                       <input
                         type="checkbox"
-                        checked={selectedCustomerIds.includes(c.id)}
+                        checked={isSelected}
                         onChange={() => toggleSelectOneCustomer(c.id)}
-                        className="size-4 rounded border-border text-primary focus:ring-primary cursor-pointer"
+                        aria-label={`Select ${c.fullName}`}
+                        className="mt-0.5 size-4 shrink-0 cursor-pointer rounded border-border-strong text-primary-dark"
                       />
-                    </td>
-                    <td className="p-4">
-                      <span className="font-heading font-semibold text-text">{c.fullName}</span>
-                      {!c.isActive && (
-                        <span className="ml-2 inline-flex rounded bg-danger-subtle px-1.5 py-0.5 text-[10px] text-danger">
-                          Inactive
-                        </span>
-                      )}
-                    </td>
-                    <td className="p-4 text-xs text-text-secondary">
-                      <div>📱 {c.phone}</div>
-                      {c.email && <div>✉️ {c.email}</div>}
-                    </td>
-                    <td className="p-4 text-center font-heading font-semibold text-text">
-                      {c.orderCount}
-                    </td>
-                    <td className="p-4 text-xs text-text-secondary">
-                      {c.lastOrderAt ? formatDateTime(c.lastOrderAt) : 'Never'}
-                    </td>
-                    <td className="p-4 text-xs text-text-secondary">{formatDate(c.createdAt)}</td>
-                    <td className="p-4 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => openRefillModal(c)}
-                          className="inline-flex items-center gap-1 rounded-control border border-success/40 bg-success-subtle/70 px-2.5 py-1.5 text-xs font-semibold text-success hover:bg-success-subtle transition-colors shadow-sm"
-                          title="Send Monthly Medicine Refill Reminder via WhatsApp"
-                        >
-                          <MessageCircle className="size-3.5" />
-                          <span>Refill</span>
-                        </button>
+                      <div className="min-w-0">
                         <button
                           type="button"
                           onClick={() => openCustomerDetail(c)}
-                          className="inline-flex items-center gap-1 rounded-control border border-border px-2.5 py-1.5 text-xs font-semibold text-text hover:bg-surface-muted transition-colors"
-                          title="View customer order history"
+                          className="block truncate text-left font-heading text-sm font-bold text-text hover:text-primary"
                         >
-                          <Eye className="size-3.5" />
-                          <span>History</span>
+                          {c.fullName}
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => handleStartEdit(c)}
-                          className="inline-flex items-center gap-1 rounded-control border border-primary/40 bg-primary-subtle/50 px-2.5 py-1.5 text-xs font-semibold text-primary hover:bg-primary-subtle transition-colors"
-                          title="Edit customer details"
-                        >
-                          <Pencil className="size-3.5" />
-                          <span>Edit</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleResetPassword(c)}
-                          disabled={isResettingPassword}
-                          className="inline-flex items-center gap-1 rounded-control border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-500/20 transition-colors"
-                          title="Generate temporary password and send via WhatsApp"
-                        >
-                          <KeyRound className="size-3.5" />
-                          <span>Password</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleStartDelete(c)}
-                          className="inline-flex items-center gap-1 rounded-control border border-danger/40 bg-danger-subtle/40 px-2.5 py-1.5 text-xs font-semibold text-danger hover:bg-danger-subtle/80 transition-colors"
-                          title="Delete customer permanently"
-                        >
-                          <Trash2 className="size-3.5" />
-                          <span>Delete</span>
-                        </button>
+                        <p className="mt-0.5 truncate text-xs text-text-muted tabular-nums">
+                          {c.phone}
+                        </p>
                       </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <span
+                        className={`inline-flex items-center rounded-md px-2.5 py-1 font-heading text-[10px] font-bold tracking-wider uppercase whitespace-nowrap ${badge.classes}`}
+                      >
+                        {badge.label}
+                      </span>
+                      <CustomerRowMenu
+                        customerName={c.fullName}
+                        phone={c.phone}
+                        isActive={c.isActive}
+                        isResettingPassword={isResettingPassword}
+                        onSendRefill={() => openRefillModal(c)}
+                        onViewHistory={() => openCustomerDetail(c)}
+                        onEdit={() => handleStartEdit(c)}
+                        onResetPassword={() => handleResetPassword(c)}
+                        onToggleActive={() => handleToggleCustomerActive(c)}
+                        onDelete={() => handleStartDelete(c)}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3 text-xs">
+                    <div className="min-w-0">
+                      <p className="text-[11px] text-text-muted">Location</p>
+                      <p className="truncate font-medium text-text-secondary">{c.location || '—'}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-[11px] text-text-muted">Orders</p>
+                      <p className="font-semibold text-text tabular-nums">{c.orderCount}</p>
+                    </div>
+                    {c.email && (
+                      <div className="col-span-2 min-w-0">
+                        <p className="text-[11px] text-text-muted">Email</p>
+                        <p className="truncate text-text-secondary">{c.email}</p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
           </div>
 
-          {meta && meta.totalPages > 1 && (
-            <div className="flex justify-center pt-2">
-              <Pagination
-                page={meta.page}
-                totalPages={meta.totalPages}
-                totalItems={meta.totalItems}
-                onPageChange={(p) => setPage(p)}
-              />
-            </div>
-          )}
-        </div>
+          {/* Bottom Numbered Pagination */}
+          <NumberedPagination
+            page={meta?.page ?? page}
+            totalPages={meta?.totalPages ?? 1}
+            totalItems={meta?.totalItems ?? customers.length}
+            visibleCount={customers.length}
+            onPageChange={setPage}
+          />
+        </>
       )}
 
       {/* Edit Customer Modal */}
@@ -782,19 +1061,37 @@ To add other medicines, simply send their names or a prescription photo.
         onClose={() => setRefillCustomer(null)}
         title="Send Monthly Medicine Refill Reminder"
         footer={
-          <div className="flex w-full items-center justify-between">
+          <div className="flex w-full flex-wrap items-center justify-between gap-2">
             <SecondaryButton onClick={handleCopyMessage} icon={isCopied ? Check : Copy}>
               {isCopied ? 'Copied!' : 'Copy Text'}
             </SecondaryButton>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <SecondaryButton onClick={() => setRefillCustomer(null)}>Close</SecondaryButton>
+              {refillCustomer?.email && (
+                <PrimaryButton
+                  icon={Mail}
+                  onClick={handleSendRefillEmail}
+                  isLoading={sendingRefillEmail}
+                >
+                  {sendingRefillEmail ? 'Sending...' : 'Send Email'}
+                </PrimaryButton>
+              )}
+              {isWhatsAppApiReady && (
+                <PrimaryButton
+                  icon={MessageCircle}
+                  onClick={handleSendRefillWhatsAppApi}
+                  isLoading={sendingRefillWhatsApp}
+                >
+                  {sendingRefillWhatsApp ? 'Sending...' : 'Auto WhatsApp'}
+                </PrimaryButton>
+              )}
               <button
                 type="button"
                 onClick={handleSendWhatsApp}
-                className="inline-flex items-center gap-1.5 rounded-control bg-[#25D366] hover:bg-[#20ba59] px-4 py-2 text-xs font-semibold text-white shadow-sm transition"
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-control bg-[#25D366] hover:bg-[#20ba59] px-4 py-2 text-xs font-semibold text-white shadow-sm transition"
               >
                 <MessageCircle className="size-4" />
-                <span>Open in WhatsApp</span>
+                <span>{isWhatsAppApiReady ? 'Open wa.me' : 'Open in WhatsApp'}</span>
               </button>
             </div>
           </div>
@@ -939,6 +1236,6 @@ To add other medicines, simply send their names or a prescription photo.
           </div>
         ) : null}
       </Modal>
-    </>
+    </div>
   )
 }

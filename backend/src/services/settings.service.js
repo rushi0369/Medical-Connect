@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { AUDIT_ACTION } from '../config/constants.js';
 import { DeliveryPricing, StoreSettings } from '../models/index.js';
 import { recordAudit } from './audit.service.js';
+import { isWhatsAppConfigured } from './whatsapp.service.js';
 
 // The example rates from the brief, offered until the admin saves their own.
 export const EXAMPLE_TIERS = [
@@ -20,8 +21,16 @@ export async function getStoreSettings() {
     isSaved: Boolean(settings),
     storeName: settings?.storeName ?? 'CK Medical',
     contactPhone: settings?.contactPhone ?? null,
+    contactEmail: settings?.contactEmail ?? null,
     upiId: settings?.upiId ?? null,
     upiQrUrl: settings?.upiQrUrl ?? null,
+    autoRefillEnabled: settings?.autoRefillEnabled ?? true,
+    autoRefillEmailEnabled: settings?.autoRefillEmailEnabled ?? true,
+    autoRefillWhatsappEnabled: settings?.autoRefillWhatsappEnabled ?? true,
+    orderWhatsappUpdatesEnabled: settings?.orderWhatsappUpdatesEnabled ?? true,
+    refillReminderDays: settings?.refillReminderDays ?? 25,
+    refillReminderMinutes: settings?.refillReminderMinutes ?? null,
+    isWhatsAppConfigured: isWhatsAppConfigured(),
     address: settings?.address
       ? {
           fullAddress: settings.address.fullAddress,
@@ -36,14 +45,39 @@ export async function getStoreSettings() {
   };
 }
 
+export async function getPublicStoreSettings() {
+  const settings = await getStoreSettings();
+  return {
+    isSaved: settings.isSaved,
+    storeName: settings.storeName,
+    contactPhone: settings.contactPhone,
+    upiId: settings.upiId,
+    upiQrUrl: settings.upiQrUrl,
+    address: settings.address,
+  };
+}
+
 export async function saveStoreSettings(input, admin, req) {
   await mongoose.connection.transaction(async (session) => {
     const update = {
       ...(input.storeName ? { storeName: input.storeName } : {}),
       ...(input.contactPhone !== undefined ? { contactPhone: input.contactPhone } : {}),
+      ...(input.contactEmail !== undefined ? { contactEmail: input.contactEmail } : {}),
       ...(input.upiId !== undefined ? { upiId: input.upiId } : {}),
       ...(input.upiQrUrl !== undefined ? { upiQrUrl: input.upiQrUrl } : {}),
       ...(input.address ? { address: input.address } : {}),
+      ...(input.autoRefillEnabled !== undefined ? { autoRefillEnabled: Boolean(input.autoRefillEnabled) } : {}),
+      ...(input.autoRefillEmailEnabled !== undefined
+        ? { autoRefillEmailEnabled: Boolean(input.autoRefillEmailEnabled) }
+        : {}),
+      ...(input.autoRefillWhatsappEnabled !== undefined
+        ? { autoRefillWhatsappEnabled: Boolean(input.autoRefillWhatsappEnabled) }
+        : {}),
+      ...(input.orderWhatsappUpdatesEnabled !== undefined
+        ? { orderWhatsappUpdatesEnabled: Boolean(input.orderWhatsappUpdatesEnabled) }
+        : {}),
+      ...(input.refillReminderDays !== undefined ? { refillReminderDays: input.refillReminderDays } : {}),
+      ...(input.refillReminderMinutes !== undefined ? { refillReminderMinutes: input.refillReminderMinutes } : {}),
       updatedBy: admin._id,
     };
     await StoreSettings.findOneAndUpdate(

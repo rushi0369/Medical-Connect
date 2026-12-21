@@ -5,6 +5,7 @@ import { requireRole } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { idParamsSchema } from '../validators/common.js';
 import {
+  bulkRiderIdsSchema,
   createRiderSchema,
   listRiderDeliveriesQuerySchema,
   listRidersQuerySchema,
@@ -34,6 +35,6 @@ router.patch('/:id', validate({ params: idParamsSchema, body: updateRiderSchema 
 router.patch('/:id/status', validate({ params: idParamsSchema, body: riderStatusSchema }), riders.setRiderStatus);
 router.post('/:id/reset-credentials', validate({ params: idParamsSchema }), riders.resetRiderCredentials);
 router.delete('/:id', validate({ params: idParamsSchema }), riders.deleteRider);
-router.post('/bulk-delete', riders.bulkDeleteRiders);
+router.post('/bulk-delete', validate({ body: bulkRiderIdsSchema }), riders.bulkDeleteRiders);
 
 export default router;

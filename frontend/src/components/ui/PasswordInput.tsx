@@ -16,7 +16,7 @@ export function PasswordInput({ label, error, hint, isOptional, ...inputProps }:
             type={isVisible ? 'text' : 'password'}
             aria-describedby={describedBy}
             aria-invalid={isInvalid || undefined}
-            className={`h-11 pr-11 ${controlClasses}`}
+            className={`h-12 md:h-10 pr-12 ${controlClasses}`}
             {...inputProps}
           />
           <button
@@ -24,7 +24,7 @@ export function PasswordInput({ label, error, hint, isOptional, ...inputProps }:
             onClick={() => setIsVisible((current) => !current)}
             aria-label={isVisible ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
             aria-pressed={isVisible}
-            className="absolute top-0 right-0 flex size-11 items-center justify-center rounded-control text-text-secondary hover:text-text"
+            className="absolute top-0 right-0 flex h-12 md:h-10 w-11 items-center justify-center rounded-control text-text-muted transition-colors duration-150 hover:text-text"
           >
             {isVisible ? <EyeOff className="size-5" aria-hidden="true" /> : <Eye className="size-5" aria-hidden="true" />}
           </button>

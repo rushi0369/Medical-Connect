@@ -11,7 +11,7 @@ export function FormSelect({ label, error, hint, isOptional, className = '', chi
           id={id}
           aria-describedby={describedBy}
           aria-invalid={isInvalid || undefined}
-          className={`h-11 ${controlClasses} ${className}`}
+          className={`h-12 md:h-10 ${controlClasses} ${className}`}
           {...selectProps}
         >
           {children}

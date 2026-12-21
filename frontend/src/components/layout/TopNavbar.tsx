@@ -9,6 +9,7 @@ import { initialsOf } from '../../utils/format'
 import { BrandLogo } from '../common/BrandLogo'
 import { NotificationBell } from '../common/NotificationBell'
 import { IconButton } from '../ui/Button'
+import { ConfirmationDialog } from '../ui/ConfirmationDialog'
 
 interface TopNavbarProps {
   // Shown below the desktop width, where the sidebar becomes a pop-out menu.
@@ -20,6 +21,7 @@ export function TopNavbar({ onOpenMenu, alwaysShowLogo = false }: TopNavbarProps
   const { user, logout } = useAuth()
   const showToast = useToast()
   const navigate = useNavigate()
+  const [isConfirmOpen, setIsConfirmOpen] = useState(false)
   const [isLoggingOut, setIsLoggingOut] = useState(false)
 
   if (!user) return null
@@ -28,6 +30,7 @@ export function TopNavbar({ onOpenMenu, alwaysShowLogo = false }: TopNavbarProps
     setIsLoggingOut(true)
     try {
       await logout()
+      setIsConfirmOpen(false)
       navigate('/login', { replace: true })
     } catch (error) {
       showToast(getErrorMessage(error), 'error')
@@ -36,7 +39,7 @@ export function TopNavbar({ onOpenMenu, alwaysShowLogo = false }: TopNavbarProps
   }
 
   return (
-    <header className="sticky top-0 z-20 flex h-16 items-center gap-2 border-b border-border bg-surface px-2.5 sm:px-4 lg:px-6">
+    <header className="sticky top-0 z-20 flex h-16 items-center gap-2 border-b border-border bg-surface/95 px-2.5 backdrop-blur-xs sm:px-4 lg:px-6">
       {onOpenMenu && <IconButton icon={Menu} label="Open menu" onClick={onOpenMenu} className="lg:hidden" />}
 
       <div className={alwaysShowLogo ? 'min-w-0 truncate' : 'min-w-0 truncate lg:hidden'}>
@@ -49,22 +52,41 @@ export function TopNavbar({ onOpenMenu, alwaysShowLogo = false }: TopNavbarProps
         <Link
           to={ROLE_PROFILE[user.role]}
           aria-label={`${user.fullName}, open profile`}
-          className="flex items-center gap-2 rounded-control p-1 hover:bg-surface-muted"
+          className="flex items-center gap-2 rounded-control p-1 transition-colors duration-150 hover:bg-surface-muted"
         >
           <span
             aria-hidden="true"
-            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-surface-muted font-heading text-sm font-bold text-primary-dark"
+            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-subtle font-heading text-sm font-bold text-primary ring-1 ring-primary-light/60"
           >
             {initialsOf(user.fullName)}
           </span>
           <span className="hidden max-w-40 min-w-0 pr-1 md:block">
-            <span className="block truncate text-sm font-semibold text-text">{user.fullName}</span>
-            <span className="block text-xs text-text-secondary">{ROLE_LABEL[user.role]}</span>
+            <span className="block truncate font-heading text-sm font-semibold text-text">{user.fullName}</span>
+            <span className="block text-xs text-text-muted">{ROLE_LABEL[user.role]}</span>
           </span>
         </Link>
 
-        <IconButton icon={LogOut} label="Log out" onClick={handleLogout} disabled={isLoggingOut} />
+        <IconButton
+          icon={LogOut}
+          label="Log out"
+          onClick={() => setIsConfirmOpen(true)}
+          disabled={isLoggingOut}
+        />
       </div>
+
+      <ConfirmationDialog
+        isOpen={isConfirmOpen}
+        title="Are you sure you want to log out?"
+        confirmLabel="Log out"
+        isDestructive
+        isLoading={isLoggingOut}
+        onConfirm={handleLogout}
+        onCancel={() => {
+          if (!isLoggingOut) setIsConfirmOpen(false)
+        }}
+      >
+        You will be signed out of your {ROLE_LABEL[user.role].toLowerCase()} account ({user.fullName}) and returned to the login page.
+      </ConfirmationDialog>
     </header>
   )
 }

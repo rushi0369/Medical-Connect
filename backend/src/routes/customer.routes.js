@@ -10,6 +10,7 @@ import {
   rejectInvoiceSchema,
 } from '../validators/admin.validators.js';
 import {
+  addOrderItemsSchema,
   cancelOrderSchema,
   createOrderSchema,
   listCustomerOrdersQuerySchema,
@@ -52,6 +53,7 @@ router.post('/me/addresses/:id/default', validate({ params: idParamsSchema }), c
 router.post('/me/orders', handleUpload, validate({ body: createOrderSchema }), customer.createOrder);
 router.get('/me/orders', validate({ query: listCustomerOrdersQuerySchema }), customer.listOrders);
 router.get('/me/orders/:id', validate({ params: idParamsSchema }), customer.getOrder);
+router.post('/me/orders/:id/items', validate({ params: idParamsSchema, body: addOrderItemsSchema }), customer.addOrderItems);
 router.post('/me/orders/:id/cancel', validate({ params: idParamsSchema, body: cancelOrderSchema }), customer.cancelOrder);
 
 // Invoices / Bills

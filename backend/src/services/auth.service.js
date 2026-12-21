@@ -11,7 +11,7 @@ const STANDARD_SESSION_SECONDS = 24 * 60 * 60;
 const REMEMBERED_SESSION_SECONDS = 30 * 24 * 60 * 60;
 const TEMPORARY_PASSWORD_ALPHABET = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
-export const PASSWORD_RESET_LIFETIME_MS = 60 * 60 * 1000;
+export const PASSWORD_RESET_LIFETIME_MS = 15 * 60 * 1000;
 
 export const hashPassword = (password) => bcrypt.hash(password, env.BCRYPT_ROUNDS);
 export const verifyPassword = (password, hash) => bcrypt.compare(password, hash);

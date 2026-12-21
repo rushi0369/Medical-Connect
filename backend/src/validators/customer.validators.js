@@ -52,6 +52,10 @@ export const cancelOrderSchema = z.object({
   reason: z.string().trim().min(3, 'Please give a reason for cancelling.').max(300),
 });
 
+export const addOrderItemsSchema = z.object({
+  requestedItems: z.array(orderItemSchema).min(1, 'Add at least one medicine.'),
+});
+
 export const listCustomerOrdersQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),

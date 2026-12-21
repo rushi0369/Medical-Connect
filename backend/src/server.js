@@ -3,6 +3,7 @@ import app from './app.js';
 import { connectDatabase, disconnectDatabase } from './config/db.js';
 import { env } from './config/env.js';
 import { startKeepAliveService, stopKeepAliveService } from './services/keepAlive.service.js';
+import { startRefillScheduler, stopRefillScheduler } from './services/refillScheduler.service.js';
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
 
@@ -24,6 +25,7 @@ server.on('error', (error) => {
 server.listen(env.PORT, () => {
   console.log(`CK Medical API listening on http://localhost:${env.PORT}/api (${env.NODE_ENV})`);
   startKeepAliveService();
+  startRefillScheduler();
 });
 
 connectDatabase();
@@ -33,6 +35,7 @@ async function shutdown(signal) {
   setTimeout(() => process.exit(1), SHUTDOWN_TIMEOUT_MS).unref();
 
   stopKeepAliveService();
+  stopRefillScheduler();
   server.close();
   server.closeIdleConnections();
   await disconnectDatabase();

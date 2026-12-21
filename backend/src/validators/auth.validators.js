@@ -26,6 +26,7 @@ export const changePasswordSchema = z
   .object({
     currentPassword: z.string('Enter your current password.').min(1, 'Enter your current password.').max(200),
     newPassword: newPasswordSchema,
+    otp: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit verification code.').optional(),
   })
   .refine((body) => body.currentPassword !== body.newPassword, {
     path: ['newPassword'],

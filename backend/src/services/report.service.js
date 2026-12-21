@@ -1,4 +1,4 @@
-import { COLLECTED_PAYMENT_STATUSES, DELIVERY_STATUS, ORDER_STATUS, SETTLEMENT_STATUS } from '../config/constants.js';
+import { COLLECTED_PAYMENT_STATUSES, DELIVERY_STATUS, ORDER_STATUS, PAYMENT_METHOD, SETTLEMENT_STATUS } from '../config/constants.js';
 import { Delivery, Order, Payment, User } from '../models/index.js';
 import { INDIA_TIMEZONE } from '../utils/time.js';
 
@@ -48,7 +48,7 @@ export async function buildReport({ from, to, groupBy }) {
       },
     ]),
     Payment.aggregate([
-      { $match: { collectedAt: range } },
+      { $match: { collectedAt: range, method: PAYMENT_METHOD.CASH } },
       { $group: { _id: '$collectedBy', cashCollectedPaise: { $sum: '$collectedAmountPaise' } } },
     ]),
     Order.aggregate([

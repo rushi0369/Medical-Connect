@@ -9,8 +9,8 @@ import {
   PAYMENT_STATUS,
   ROLES,
 } from '../config/constants.js';
-import { Invoice, Order, Payment, StoreSettings } from '../models/index.js';
-import { publishOrderChange } from '../sockets/index.js';
+import { Invoice, Order, Payment, StoreSettings, User } from '../models/index.js';
+import { emitToAdmins, emitToUsers, publishOrderChange } from '../sockets/index.js';
 import { AppError } from '../utils/AppError.js';
 import { afterCommit } from '../utils/afterCommit.js';
 import { calculateBill, formatRupees } from '../utils/money.js';
@@ -19,23 +19,99 @@ import { recordAudit } from './audit.service.js';
 import { notify } from './notification.service.js';
 import { conflict, findOrderForViewer, recordStatus } from './order.service.js';
 import { isUpiConfigured } from './razorpay.service.js';
+import { isWhatsAppConfigured, sendOrderBillWhatsAppTemplate } from './whatsapp.service.js';
 
 const invoiceNotFound = () => new AppError(404, 'NOT_FOUND', 'That invoice could not be found.');
 
 const latestInvoiceOf = (orderId, session) => Invoice.findOne({ order: orderId }).sort({ version: -1 }).session(session);
 
 /**
- * Saves the bill the admin is preparing. Totals are always recalculated here. A new
- * version is started when the last one was rejected or withdrawn, so history is kept.
+ * Returns the most recent saved unit price (in paise) for each medicine name
+ * from real past Invoice records (case-insensitive lookup).
+ */
+export async function getLastMedicinePrices(names = []) {
+  const normalized = Array.from(
+    new Set(
+      names
+        .map((n) => String(n || '').trim().toLowerCase())
+        .filter(Boolean),
+    ),
+  ).slice(0, 50);
+
+  if (normalized.length === 0) return {};
+
+  const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const patternList = normalized.map((n) => new RegExp(`^${escapeRegex(n)}$`, 'i'));
+
+  const recentInvoices = await Invoice.find({
+    'lineItems.description': { $in: patternList },
+  })
+    .sort({ updatedAt: -1 })
+    .limit(100)
+    .select('lineItems.description lineItems.unitPricePaise')
+    .lean();
+
+  const priceMap = {};
+  const wanted = new Set(normalized);
+
+  for (const inv of recentInvoices) {
+    for (const item of inv.lineItems || []) {
+      const key = String(item.description || '').trim().toLowerCase();
+      if (wanted.has(key) && priceMap[key] === undefined && Number(item.unitPricePaise) > 0) {
+        priceMap[key] = item.unitPricePaise;
+      }
+    }
+    if (Object.keys(priceMap).length === wanted.size) break;
+  }
+
+  return priceMap;
+}
+
+/**
+ * Saves the bill the admin is preparing or updating on any active unpaid order.
+ * Totals are always recalculated server-side, and unpaid payment totals stay in sync.
  */
 export async function saveDraft(orderId, input, admin, req) {
   let invoice;
+  let updatedOrder;
+  let syncedPayment = null;
+
+  const missingPrices = (input.lineItems || [])
+    .filter((item) => !Number.isFinite(Number(item.unitPricePaise)) || Number(item.unitPricePaise) <= 0)
+    .map((item) => item.description);
+
+  if (missingPrices.length > 0) {
+    throw new AppError(
+      422,
+      'VALIDATION_ERROR',
+      `Enter a price greater than ₹0 for: ${missingPrices.join(', ')}.`,
+      {
+        fieldErrors: {
+          lineItems: [`Price is required (> ₹0) for ${missingPrices.join(', ')}.`],
+        },
+      },
+    );
+  }
+
   await mongoose.connection.transaction(async (session) => {
     const order = await findOrderForViewer(orderId, admin, session);
-    if (order.status !== ORDER_STATUS.UNDER_REVIEW) throw conflict('Start the review before preparing the bill.');
+    if (order.status === ORDER_STATUS.PENDING_ADMIN_REVIEW) {
+      throw conflict('Start the review before preparing the bill.');
+    }
+    if ([ORDER_STATUS.DELIVERED, ORDER_STATUS.CANCELLED].includes(order.status)) {
+      throw conflict('Bills cannot be edited after an order is delivered or cancelled.');
+    }
+
+    const existingPayment = await Payment.findOne({ order: order._id }).session(session);
+    if (
+      existingPayment &&
+      [PAYMENT_STATUS.PAID, PAYMENT_STATUS.CASH_COLLECTED, PAYMENT_STATUS.SETTLED].includes(existingPayment.status)
+    ) {
+      throw conflict('This bill has already been paid and can no longer be edited.');
+    }
 
     const latest = await latestInvoiceOf(order._id, session);
-    if (latest && [INVOICE_STATUS.SENT, INVOICE_STATUS.APPROVED].includes(latest.status)) {
+    if (latest?.status === INVOICE_STATUS.SENT && order.status === ORDER_STATUS.WAITING_FOR_CUSTOMER_APPROVAL) {
       throw conflict('This bill has already been sent. Withdraw it first to make changes.');
     }
 
@@ -48,7 +124,7 @@ export async function saveDraft(orderId, input, admin, req) {
       remarks: input.remarks ?? undefined,
     };
 
-    if (latest?.status === INVOICE_STATUS.DRAFT) {
+    if (latest && [INVOICE_STATUS.DRAFT, INVOICE_STATUS.APPROVED].includes(latest.status)) {
       invoice = latest;
       invoice.set(fields);
     } else {
@@ -62,6 +138,23 @@ export async function saveDraft(orderId, input, admin, req) {
     }
 
     await invoice.save({ session });
+
+    // Keep order & unpaid payment totals synced if order is already past review (e.g. rider assigned early)
+    if (order.status !== ORDER_STATUS.UNDER_REVIEW || existingPayment) {
+      order.invoice = invoice._id;
+      order.invoiceVersion = invoice.version;
+      order.lineItems = invoice.lineItems.map((item) => item.toObject());
+      await order.save({ session });
+
+      if (existingPayment) {
+        existingPayment.invoice = invoice._id;
+        existingPayment.amountPaise = invoice.grandTotalPaise;
+        await existingPayment.save({ session });
+        syncedPayment = existingPayment;
+      }
+      updatedOrder = order;
+    }
+
     await recordAudit({
       actor: admin,
       action: AUDIT_ACTION.INVOICE_SAVED,
@@ -72,6 +165,26 @@ export async function saveDraft(orderId, input, admin, req) {
       session,
     });
   });
+
+  if (updatedOrder || syncedPayment) {
+    await afterCommit(
+      () => updatedOrder && publishOrderChange(updatedOrder),
+      () => {
+        if (!syncedPayment || !updatedOrder) return;
+        const payload = {
+          paymentId: syncedPayment.id,
+          orderId: updatedOrder.id,
+          status: syncedPayment.status,
+          amountPaise: syncedPayment.amountPaise,
+        };
+        const recipients = [updatedOrder.customer];
+        if (updatedOrder.currentRider) recipients.push(updatedOrder.currentRider);
+        emitToUsers(recipients, 'payment:updated', payload);
+        emitToAdmins('payment:updated', payload);
+      },
+    );
+  }
+
   return invoice;
 }
 
@@ -84,6 +197,17 @@ export async function sendInvoice(orderId, admin, req) {
 
     invoice = await latestInvoiceOf(order._id, session);
     if (invoice?.status !== INVOICE_STATUS.DRAFT) throw conflict('Save the bill before sending it.');
+
+    const missingPrices = (invoice.lineItems || [])
+      .filter((item) => !Number.isFinite(Number(item.unitPricePaise)) || Number(item.unitPricePaise) <= 0)
+      .map((item) => item.description);
+    if (missingPrices.length > 0) {
+      throw new AppError(
+        422,
+        'VALIDATION_ERROR',
+        `Enter a price greater than ₹0 before sending for: ${missingPrices.join(', ')}.`,
+      );
+    }
 
     invoice.status = INVOICE_STATUS.SENT;
     invoice.sentAt = new Date();
@@ -115,6 +239,26 @@ export async function sendInvoice(orderId, admin, req) {
         message: `Please review and approve the ${formatRupees(invoice.grandTotalPaise)} bill for ${order.orderNumber}.`,
         order,
       }),
+    async () => {
+      if (!isWhatsAppConfigured()) return;
+      try {
+        const [settings, customer] = await Promise.all([
+          StoreSettings.findOne().select('storeName contactPhone orderWhatsappUpdatesEnabled').lean(),
+          User.findById(order.customer).select('fullName phone').lean(),
+        ]);
+        if (settings?.orderWhatsappUpdatesEnabled === false || !customer?.phone) return;
+        await sendOrderBillWhatsAppTemplate({
+          toPhone: customer.phone,
+          customerName: customer.fullName,
+          orderNumber: order.orderNumber,
+          totalAmountText: formatRupees(invoice.grandTotalPaise),
+          storeName: settings?.storeName || 'CK Medical',
+          helplinePhone: settings?.contactPhone || undefined,
+        });
+      } catch (err) {
+        console.warn(`[WhatsApp] Failed to send bill ready update for ${order.orderNumber}:`, err.message);
+      }
+    },
     () => publishOrderChange(order),
   );
   return invoice;

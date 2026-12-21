@@ -13,10 +13,14 @@ export function FormAlert({ tone = 'error', children }: FormAlertProps) {
   return (
     <div
       role={isError ? 'alert' : 'status'}
-      className={`flex items-start gap-2 rounded-control p-3 text-sm text-text ${isError ? 'bg-danger/12' : 'bg-success/15'}`}
+      className={`flex items-start gap-2.5 rounded-control border p-3.5 text-sm ${
+        isError
+          ? 'border-danger/25 bg-danger-subtle text-danger-text'
+          : 'border-success/25 bg-success-subtle text-success'
+      }`}
     >
-      <Icon className={`mt-0.5 size-4 shrink-0 ${isError ? 'text-danger' : 'text-success'}`} aria-hidden="true" />
-      <div className="min-w-0">{children}</div>
+      <Icon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+      <div className="min-w-0 font-medium">{children}</div>
     </div>
   )
 }

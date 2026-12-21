@@ -10,8 +10,10 @@ import { Modal } from '../../components/ui/Modal'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Pagination } from '../../components/ui/Pagination'
 import { StatusBadge, type StatusTone } from '../../components/ui/StatusBadge'
+import { ViewModeToggle } from '../../components/ui/ViewModeToggle'
 import { useAsyncData } from '../../hooks/useAsyncData'
 import { useToast } from '../../hooks/useToast'
+import { useViewMode } from '../../hooks/useViewMode'
 import {
   assignRiderToOrder,
   bulkDeleteAdminDeliveries,
@@ -37,6 +39,7 @@ export default function AdminDeliveriesPage() {
   const showToast = useToast()
   const [page, setPage] = useState(1)
   const [scope, setScope] = useState('all')
+  const [viewMode, setViewMode] = useViewMode('ck-view:admin-deliveries')
 
   // Selection & Delete State
   const [selectedDeliveryIds, setSelectedDeliveryIds] = useState<string[]>([])
@@ -150,6 +153,7 @@ export default function AdminDeliveriesPage() {
       <PageHeader
         title="Delivery Management"
         description="Monitor active dispatches, reassign riders, and delete delivery records."
+        actions={<ViewModeToggle value={viewMode} onChange={setViewMode} />}
       />
 
       {/* Scope Filter Tabs */}
@@ -223,7 +227,13 @@ export default function AdminDeliveriesPage() {
             )}
           </div>
 
-          <div className="divide-y divide-border rounded-control border border-border bg-surface">
+          <div
+            className={
+              viewMode === 'grid'
+                ? 'grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3'
+                : 'divide-y divide-border rounded-control border border-border bg-surface'
+            }
+          >
             {deliveries.map((del) => {
               const statusDisplay = DELIVERY_STATUS_TONE[del.status] ?? {
                 label: del.status,
@@ -234,9 +244,17 @@ export default function AdminDeliveriesPage() {
               return (
                 <div
                   key={del.id}
-                  className={`flex flex-col gap-4 p-5 transition-colors lg:flex-row lg:items-center lg:justify-between ${
-                    selectedDeliveryIds.includes(del.id) ? 'bg-primary-subtle/30' : 'hover:bg-surface-muted/40'
-                  }`}
+                  className={
+                    viewMode === 'grid'
+                      ? `flex flex-col justify-between gap-4 rounded-2xl border p-5 shadow-card transition-all duration-150 hover:border-border-strong hover:shadow-card-hover ${
+                          selectedDeliveryIds.includes(del.id)
+                            ? 'border-primary/50 bg-primary-subtle/20'
+                            : 'border-border bg-surface'
+                        }`
+                      : `flex flex-col gap-4 p-5 transition-colors lg:flex-row lg:items-center lg:justify-between ${
+                          selectedDeliveryIds.includes(del.id) ? 'bg-primary-subtle/30' : 'hover:bg-surface-muted/40'
+                        }`
+                  }
                 >
                   <div className="flex items-start gap-3.5 min-w-0">
                     <input

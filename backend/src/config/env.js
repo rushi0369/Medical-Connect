@@ -44,6 +44,16 @@ const envSchema = z.object({
   RAZORPAY_KEY_ID: optionalText,
   RAZORPAY_KEY_SECRET: optionalText,
   RAZORPAY_WEBHOOK_SECRET: optionalText,
+  // Official Meta WhatsApp Business Cloud API (optional — enables silent 25-day auto WhatsApp refills).
+  WHATSAPP_ACCESS_TOKEN: optionalText,
+  WHATSAPP_PHONE_NUMBER_ID: optionalText,
+  WHATSAPP_API_VERSION: z.string().default('v21.0'),
+  WHATSAPP_REFILL_TEMPLATE_NAME: z.string().default('medicine_refill_reminder'),
+  WHATSAPP_ORDER_BILL_TEMPLATE_NAME: z.string().default('order_bill_ready'),
+  WHATSAPP_ORDER_DELIVERY_TEMPLATE_NAME: z.string().default('order_out_for_delivery'),
+  WHATSAPP_REFILL_TEMPLATE_LANG: z.string().default('en'),
+  WHATSAPP_WEBHOOK_VERIFY_TOKEN: optionalText,
+  WHATSAPP_APP_SECRET: optionalText,
 });
 
 const parsed = envSchema.safeParse(process.env);

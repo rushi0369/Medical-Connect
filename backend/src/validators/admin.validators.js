@@ -47,12 +47,45 @@ export const adminOrderListQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
   status: optionalShortText(50),
   search: optionalShortText(100),
+  sort: z
+    .enum([
+      'newest',
+      'oldest',
+      'order_asc',
+      'order_desc',
+      'customer_asc',
+      'customer_desc',
+      'location_asc',
+      'location_desc',
+      'amount_desc',
+      'amount_asc',
+      'status_asc',
+      'status_desc',
+    ])
+    .default('newest'),
 });
 
 export const adminCustomerListQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
   search: optionalShortText(100),
+  filter: z.enum(['all', 'active', 'refill_due', 'reminded', 'inactive']).default('all'),
+  sort: z
+    .enum([
+      'newest',
+      'oldest',
+      'name_asc',
+      'name_desc',
+      'orders_desc',
+      'orders_asc',
+      'last_order_desc',
+      'last_order_asc',
+      'location_asc',
+      'location_desc',
+      'status_asc',
+      'status_desc',
+    ])
+    .default('newest'),
 });
 
 export const updateCustomerSchema = z.object({
@@ -65,6 +98,10 @@ export const updateCustomerSchema = z.object({
 export const saveStoreSettingsSchema = z.object({
   storeName: z.string().trim().min(1).max(120).optional(),
   contactPhone: optionalShortText(20),
+  contactEmail: z.preprocess(
+    (val) => (typeof val === 'string' && val.trim() === '' ? null : val),
+    z.string().trim().email('Invalid shop email address.').max(254).nullable().optional(),
+  ),
   upiId: optionalShortText(100),
   address: z.preprocess((val) => {
     if (typeof val === 'string') {
@@ -76,6 +113,30 @@ export const saveStoreSettingsSchema = z.object({
     }
     return val;
   }, addressSchema.optional()),
+  autoRefillEnabled: z
+    .preprocess((val) => (val === 'true' ? true : val === 'false' ? false : val), z.boolean())
+    .optional(),
+  autoRefillEmailEnabled: z
+    .preprocess((val) => (val === 'true' ? true : val === 'false' ? false : val), z.boolean())
+    .optional(),
+  autoRefillWhatsappEnabled: z
+    .preprocess((val) => (val === 'true' ? true : val === 'false' ? false : val), z.boolean())
+    .optional(),
+  orderWhatsappUpdatesEnabled: z
+    .preprocess((val) => (val === 'true' ? true : val === 'false' ? false : val), z.boolean())
+    .optional(),
+  refillReminderDays: z.coerce.number().int().min(1).max(365).optional(),
+  refillReminderMinutes: z
+    .preprocess(
+      (val) => (val === '' || val === 'null' || val === undefined ? null : val),
+      z.coerce.number().int().min(1).max(1440).nullable(),
+    )
+    .optional(),
+});
+
+export const sendRefillEmailSchema = z.object({
+  medicinesText: optionalShortText(500),
+  helplinePhone: optionalShortText(20),
 });
 
 export const deliveryPricingTierSchema = z.object({
@@ -109,4 +170,37 @@ export const reportsQuerySchema = z.object({
   from: z.string().optional(),
   to: z.string().optional(),
   groupBy: z.enum(['hour', 'day', 'week', 'month']).default('day'),
+});
+
+export const bulkOrderIdsSchema = z.object({
+  orderIds: z.array(objectIdSchema).min(1, 'Select at least one order.'),
+});
+
+export const bulkInvoiceIdsSchema = z.object({
+  invoiceIds: z.array(objectIdSchema).min(1, 'Select at least one invoice.'),
+});
+
+export const bulkCustomerIdsSchema = z.object({
+  customerIds: z.array(objectIdSchema).min(1, 'Select at least one customer.'),
+});
+
+export const bulkDeliveryIdsSchema = z.object({
+  deliveryIds: z.array(objectIdSchema).min(1, 'Select at least one delivery.'),
+});
+
+export const bulkPaymentIdsSchema = z.object({
+  paymentIds: z.array(objectIdSchema).min(1, 'Select at least one payment.'),
+});
+
+export const purgeOrdersSchema = z.object({
+  days: z.coerce.number().int().min(1).max(3650).default(30),
+  scope: z.enum(['ALL', 'COMPLETED', 'CANCELLED', 'DELIVERED']).default('ALL'),
+});
+
+export const updatePaymentSchema = z.object({
+  status: z.enum(['UNPAID', 'PENDING', 'PAID', 'CASH_COLLECTED', 'SETTLED', 'REFUND_PENDING', 'REFUNDED']).optional(),
+  method: z.enum(['UPI', 'CASH']).optional(),
+  amountPaise: z.coerce.number().int().min(0, 'Amount cannot be negative.').optional(),
+  paymentReference: optionalShortText(120),
+  settlementStatus: z.enum(['NOT_APPLICABLE', 'PENDING', 'SETTLED']).optional(),
 });

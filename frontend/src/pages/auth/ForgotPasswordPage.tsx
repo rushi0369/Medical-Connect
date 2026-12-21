@@ -1,19 +1,21 @@
-import { ArrowLeft, Check, Copy, KeyRound, Mail, MessageCircle, ShieldCheck } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { ChevronLeft, Mail } from 'lucide-react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import { PrimaryButton, SecondaryButton } from '../../components/ui/Button'
+import { PrimaryButton } from '../../components/ui/Button'
 import { FormAlert } from '../../components/ui/FormAlert'
 import { FormInput } from '../../components/ui/FormInput'
+import { OtpInput } from '../../components/ui/OtpInput'
 import { PasswordInput } from '../../components/ui/PasswordInput'
 import { requestPasswordReset, resetPassword } from '../../services/auth.service'
 import { getErrorMessage } from '../../utils/apiError'
 import { PASSWORD_HINT } from '../../utils/validation'
 
+const RESEND_COOLDOWN_SECONDS = 30
+
 export default function ForgotPasswordPage() {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
 
-  // State
   const [step, setStep] = useState<'request' | 'verify'>('request')
   const [identifier, setIdentifier] = useState(searchParams.get('identifier') || '')
   const [otp, setOtp] = useState('')
@@ -23,16 +25,16 @@ export default function ForgotPasswordPage() {
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
+  const [maskedEmail, setMaskedEmail] = useState<string | null>(null)
+  const [resendSeconds, setResendSeconds] = useState(0)
 
-  // Details returned from Step 1
-  const [maskedPhone, setMaskedPhone] = useState<string | null>(null)
-  const [returnedOtp, setReturnedOtp] = useState<string | null>(null)
-  const [whatsappUrl, setWhatsappUrl] = useState<string | null>(null)
-  const [hasCopiedOtp, setHasCopiedOtp] = useState(false)
+  useEffect(() => {
+    if (resendSeconds <= 0) return
+    const timer = setTimeout(() => setResendSeconds((s) => s - 1), 1000)
+    return () => clearTimeout(timer)
+  }, [resendSeconds])
 
-  // STEP 1: Request OTP / Verification Code
-  async function handleRequestCode(e: FormEvent) {
-    e.preventDefault()
+  async function sendOtpRequest() {
     setError(null)
     setSuccessMessage(null)
 
@@ -46,35 +48,32 @@ export default function ForgotPasswordPage() {
       const res = await requestPasswordReset(identifier.trim())
       const data = res.data
 
-      setMaskedPhone(data?.maskedPhone || null)
-      setReturnedOtp(data?.otp || null)
-      setWhatsappUrl(data?.whatsappUrl || null)
-
-      // Auto-fill OTP in demo/direct mode for convenience
-      if (data?.otp) {
-        setOtp(data.otp)
-      }
-
+      setMaskedEmail(data?.maskedEmail || null)
+      setResendSeconds(RESEND_COOLDOWN_SECONDS)
       setSuccessMessage(
         res.message ||
-          `Verification code generated for ${data?.maskedPhone || identifier}. Enter the 6-digit code below to choose your new password.`
+          `A 6-digit verification code has been sent to ${data?.maskedEmail || identifier}. Please check your inbox.`,
       )
       setStep('verify')
     } catch (err) {
-      setError(getErrorMessage(err, 'Failed to request password reset. Please check your mobile/email.'))
+      setError(getErrorMessage(err, 'Failed to send verification email. Please check your mobile/email.'))
     } finally {
       setIsLoading(false)
     }
   }
 
-  // STEP 2: Verify OTP & Reset Password
+  async function handleRequestCode(e: FormEvent) {
+    e.preventDefault()
+    await sendOtpRequest()
+  }
+
   async function handleResetPassword(e: FormEvent) {
     e.preventDefault()
     setError(null)
     setSuccessMessage(null)
 
     if (!otp.trim() || otp.trim().length !== 6) {
-      setError('Please enter the 6-digit verification code.')
+      setError('Please enter the 6-digit verification code sent to your email.')
       return
     }
 
@@ -106,7 +105,7 @@ export default function ForgotPasswordPage() {
         newPassword,
       })
 
-      setSuccessMessage('🎉 Password reset successfully! Redirecting you to login...')
+      setSuccessMessage('Password reset successfully! Redirecting you to login...')
       setTimeout(() => {
         navigate('/login?reset=done', { replace: true })
       }, 1500)
@@ -117,176 +116,140 @@ export default function ForgotPasswordPage() {
     }
   }
 
-  function handleCopyOtp() {
-    if (!returnedOtp) return
-    navigator.clipboard.writeText(returnedOtp)
-    setHasCopiedOtp(true)
-    setTimeout(() => setHasCopiedOtp(false), 2000)
-  }
-
   return (
-    <div className="rounded-card border border-border bg-surface p-5 shadow-card sm:p-8 max-w-lg mx-auto">
-      {/* Header */}
-      <div className="flex items-center gap-3 mb-2">
-        <div className="flex size-10 items-center justify-center rounded-control bg-primary-subtle text-primary">
-          <KeyRound className="size-5" />
-        </div>
-        <div>
-          <h1 className="text-xl font-bold text-text">Reset Password</h1>
-          <p className="text-xs text-text-secondary">CK Medical Pharmacy & Chemist</p>
-        </div>
+    <div className="animate-auth-fade-up overflow-hidden rounded-[28px] border border-primary-light/70 bg-surface shadow-overlay">
+      {/* Clean top navigation bar matching Verification screen */}
+      <div className="relative flex items-center justify-center px-6 pt-6 pb-2">
+        {step === 'verify' ? (
+          <button
+            type="button"
+            onClick={() => {
+              setStep('request')
+              setOtp('')
+              setError(null)
+              setSuccessMessage(null)
+            }}
+            aria-label="Back to email or mobile"
+            className="absolute left-5 inline-flex size-10 items-center justify-center rounded-full text-text transition-colors hover:bg-surface-muted"
+          >
+            <ChevronLeft className="size-5" aria-hidden="true" />
+          </button>
+        ) : (
+          <Link
+            to="/login"
+            aria-label="Back to log in"
+            className="absolute left-5 inline-flex size-10 items-center justify-center rounded-full text-text transition-colors hover:bg-surface-muted"
+          >
+            <ChevronLeft className="size-5" aria-hidden="true" />
+          </Link>
+        )}
+        <h1 className="font-heading text-lg font-bold text-text">
+          {step === 'verify' ? 'Verification' : 'Reset Password'}
+        </h1>
       </div>
 
-      {step === 'request' ? (
-        <>
-          <p className="mt-2 text-sm text-text-secondary">
-            Enter your registered mobile number or email. We will generate a secure 6-digit verification code so you
-            can set a new password right away.
-          </p>
+      <div className="px-6 pt-4 pb-8 sm:px-8">
+        {step === 'request' ? (
+          <>
+            <p className="text-center text-sm leading-relaxed text-text-muted">
+              Enter your registered email or mobile number. We will send a 6-digit verification code to your email.
+            </p>
 
-          <form onSubmit={handleRequestCode} className="mt-6 space-y-4">
-            {error && <FormAlert tone="error">{error}</FormAlert>}
-            {successMessage && <FormAlert tone="success">{successMessage}</FormAlert>}
+            <form onSubmit={handleRequestCode} className="mt-6 space-y-5">
+              {error && <FormAlert tone="error">{error}</FormAlert>}
+              {successMessage && <FormAlert tone="success">{successMessage}</FormAlert>}
 
-            <FormInput
-              label="Mobile Number or Email"
-              placeholder="e.g. 9876543210 or yourname@gmail.com"
-              autoComplete="username"
-              value={identifier}
-              onChange={(e) => setIdentifier(e.target.value)}
-              required
-              hint="You can use your 10-digit mobile number or email."
-            />
+              <FormInput
+                label="Email or Mobile Number"
+                placeholder="e.g. yourname@gmail.com or 8401331317"
+                autoComplete="username"
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
+                required
+              />
 
-            <PrimaryButton type="submit" icon={Mail} isLoading={isLoading} className="w-full">
-              Send Verification Code
-            </PrimaryButton>
-          </form>
-
-          <div className="mt-6 flex items-center justify-between border-t border-border pt-4 text-xs text-text-secondary">
-            <span>Remembered your password?</span>
-            <Link
-              to="/login"
-              className="inline-flex items-center gap-1 font-semibold text-primary underline underline-offset-2 hover:text-primary-dark"
-            >
-              <ArrowLeft className="size-3.5" />
-              Back to log in
-            </Link>
-          </div>
-        </>
-      ) : (
-        <>
-          <p className="mt-2 text-sm text-text-secondary">
-            A 6-digit verification code has been generated for{' '}
-            <strong className="text-text">{maskedPhone || identifier}</strong>.
-          </p>
-
-          {/* Quick OTP Card & WhatsApp Option */}
-          {returnedOtp && (
-            <div className="mt-4 rounded-control border border-primary/30 bg-primary-subtle/40 p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-primary flex items-center gap-1.5">
-                  <ShieldCheck className="size-4" />
-                  Instant Reset Code:
-                </span>
-                <span className="text-[11px] text-text-secondary">Valid for 15 mins</span>
-              </div>
-
-              <div className="flex items-center justify-between gap-3 bg-surface rounded-control p-2.5 border border-border">
-                <code className="text-xl font-mono font-bold tracking-widest text-primary pl-2">
-                  {returnedOtp}
-                </code>
-                <div className="flex items-center gap-2">
-                  <SecondaryButton
-                    type="button"
-                    onClick={handleCopyOtp}
-                    icon={hasCopiedOtp ? Check : Copy}
-                    className="text-xs py-1 px-2.5"
-                  >
-                    {hasCopiedOtp ? 'Copied' : 'Copy'}
-                  </SecondaryButton>
-                  {otp !== returnedOtp && (
-                    <button
-                      type="button"
-                      onClick={() => setOtp(returnedOtp)}
-                      className="text-xs text-primary font-medium hover:underline px-2"
-                    >
-                      Fill Code
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {whatsappUrl && (
-                <div className="pt-1">
-                  <a
-                    href={whatsappUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-control bg-[#25D366] hover:bg-[#20ba59] px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition"
-                  >
-                    <MessageCircle className="size-4" />
-                    <span>Open / Receive on WhatsApp</span>
-                  </a>
-                </div>
-              )}
-            </div>
-          )}
-
-          <form onSubmit={handleResetPassword} className="mt-5 space-y-4">
-            {error && <FormAlert tone="error">{error}</FormAlert>}
-            {successMessage && <FormAlert tone="success">{successMessage}</FormAlert>}
-
-            <FormInput
-              label="6-Digit Verification Code (OTP)"
-              placeholder="e.g. 123456"
-              maxLength={6}
-              value={otp}
-              onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              required
-              hint="Enter the 6-digit code shown above or received on WhatsApp."
-            />
-
-            <PasswordInput
-              label="New Password"
-              autoComplete="new-password"
-              hint={PASSWORD_HINT}
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              required
-            />
-
-            <PasswordInput
-              label="Confirm New Password"
-              autoComplete="new-password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              required
-            />
-
-            <PrimaryButton type="submit" icon={KeyRound} isLoading={isLoading} className="w-full">
-              Reset Password & Log In
-            </PrimaryButton>
-
-            <div className="flex items-center justify-between pt-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setStep('request')
-                  setError(null)
-                  setSuccessMessage(null)
-                }}
-                className="text-xs text-text-secondary hover:text-text underline"
+              <PrimaryButton
+                type="submit"
+                icon={Mail}
+                isLoading={isLoading}
+                className="w-full rounded-full uppercase tracking-wider font-bold"
               >
-                Change mobile / email
-              </button>
-              <Link to="/login" className="text-xs text-primary font-medium hover:underline">
-                Back to log in
+                {isLoading ? 'Sending OTP...' : 'Send OTP'}
+              </PrimaryButton>
+            </form>
+
+            <p className="mt-6 text-center text-xs text-text-secondary">
+              Remembered your password?{' '}
+              <Link
+                to="/login"
+                className="font-bold text-primary underline underline-offset-2 hover:text-primary-dark"
+              >
+                LOGIN
               </Link>
+            </p>
+          </>
+        ) : (
+          <form onSubmit={handleResetPassword} className="mt-2 space-y-5">
+            <p className="text-center text-xs text-text-muted">
+              Code sent to <strong className="text-text">{maskedEmail || identifier}</strong>
+            </p>
+
+            {error && <FormAlert tone="error">{error}</FormAlert>}
+            {successMessage && <FormAlert tone="success">{successMessage}</FormAlert>}
+
+            <div className="pt-2">
+              <OtpInput
+                value={otp}
+                onChange={(val) => {
+                  setOtp(val)
+                  if (error) setError(null)
+                }}
+                disabled={isLoading}
+                label="Enter your OTP code here"
+              />
+
+              <div className="mt-4 flex items-center justify-end gap-1.5 text-xs">
+                <span className="text-text-muted">Didn&apos;t receive the OTP?</span>
+                <button
+                  type="button"
+                  disabled={isLoading || resendSeconds > 0}
+                  onClick={sendOtpRequest}
+                  className="font-heading font-bold tracking-wide text-primary uppercase transition-colors hover:text-primary-dark disabled:cursor-not-allowed disabled:text-text-muted"
+                >
+                  {resendSeconds > 0 ? `RESEND (${resendSeconds}s)` : 'RESEND'}
+                </button>
+              </div>
             </div>
+
+            <div className="space-y-3.5 border-t border-border pt-4">
+              <PasswordInput
+                label="New Password"
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                required
+                hint={PASSWORD_HINT}
+              />
+
+              <PasswordInput
+                label="Confirm New Password"
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                required
+              />
+            </div>
+
+            <PrimaryButton
+              type="submit"
+              isLoading={isLoading}
+              className="w-full rounded-full uppercase tracking-wider font-bold"
+            >
+              {isLoading ? 'Verifying...' : 'VERIFY'}
+            </PrimaryButton>
           </form>
-        </>
-      )}
+        )}
+      </div>
     </div>
   )
 }

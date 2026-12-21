@@ -41,8 +41,16 @@ export interface StoreSettingsData {
   isSaved: boolean
   storeName: string
   contactPhone: string | null
+  contactEmail?: string | null
   upiId: string | null
   upiQrUrl: string | null
+  autoRefillEnabled?: boolean
+  autoRefillEmailEnabled?: boolean
+  autoRefillWhatsappEnabled?: boolean
+  orderWhatsappUpdatesEnabled?: boolean
+  refillReminderDays?: number
+  refillReminderMinutes?: number | null
+  isWhatsAppConfigured?: boolean
   address: {
     fullAddress: string
     area: string

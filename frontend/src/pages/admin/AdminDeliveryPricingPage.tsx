@@ -1,5 +1,5 @@
 import { Plus, RotateCcw, Save, Tag, Trash2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { PrimaryButton, SecondaryButton } from '../../components/ui/Button'
 import { DashboardCard } from '../../components/ui/DashboardCard'
 import { ErrorState } from '../../components/ui/ErrorState'
@@ -28,17 +28,12 @@ export default function AdminDeliveryPricingPage() {
   const showToast = useToast()
   const { data: pricing, error, isLoading, reload } = useAsyncData(fetchDeliveryPricing, [])
 
-  const [tiers, setTiers] = useState<DeliveryPricingTier[]>([])
+  const [draftTiers, setDraftTiers] = useState<DeliveryPricingTier[] | null>(null)
   const [isSaving, setIsSaving] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
 
-  useEffect(() => {
-    if (pricing?.tiers && pricing.tiers.length > 0) {
-      setTiers(pricing.tiers)
-    } else {
-      setTiers(DEFAULT_TIERS)
-    }
-  }, [pricing])
+  const tiers = draftTiers ?? (pricing?.tiers && pricing.tiers.length > 0 ? pricing.tiers : DEFAULT_TIERS)
+  const setTiers = (next: DeliveryPricingTier[]) => setDraftTiers(next)
 
   function handleAddTier() {
     if (tiers.length === 0) {
@@ -128,6 +123,7 @@ export default function AdminDeliveryPricingPage() {
     setIsSaving(true)
     try {
       await saveDeliveryPricing(tiers)
+      setDraftTiers(null)
       showToast('Delivery pricing tiers saved successfully!', 'success')
       reload()
     } catch (err) {

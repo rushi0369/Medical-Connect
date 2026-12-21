@@ -11,7 +11,7 @@ export function FormInput({ label, error, hint, isOptional, className = '', ...i
           id={id}
           aria-describedby={describedBy}
           aria-invalid={isInvalid || undefined}
-          className={`h-11 ${controlClasses} ${className}`}
+          className={`h-12 md:h-10 ${controlClasses} ${className}`}
           {...inputProps}
         />
       )}

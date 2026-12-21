@@ -25,7 +25,7 @@ import { Modal } from '../../components/ui/Modal'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { useAsyncData } from '../../hooks/useAsyncData'
 import { useToast } from '../../hooks/useToast'
-import { fetchStoreSettings } from '../../services/admin.service'
+import { fetchStoreSettings } from '../../services/customer.service'
 import {
   confirmRiderOnlinePayment,
   fetchRiderDeliveryDetail,
@@ -58,7 +58,8 @@ export default function RiderDeliveryDetailPage() {
   const [storeSettings, setStoreSettings] = useState<StoreSettingsData | null>(null)
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false)
 
-  // Cash collection modal
+  // Cash collection modal & doorstep payment mode override (Cash ↔ Online UPI QR)
+  const [selectedPayMode, setSelectedPayMode] = useState<'CASH' | 'UPI' | null>(null)
   const [isCashModalOpen, setIsCashModalOpen] = useState(false)
   const [isCollectingCash, setIsCollectingCash] = useState(false)
   const [cashError, setCashError] = useState<string | null>(null)
@@ -90,8 +91,17 @@ export default function RiderDeliveryDetailPage() {
   }
 
   const { delivery, order, customer, items, grandTotalPaise, payment, allowedActions } = detail
-  const isCash = payment?.method === 'CASH'
   const isPaid = ['PAID', 'CASH_COLLECTED', 'SETTLED'].includes(payment?.status ?? '')
+  const savedIsCash = payment?.method === 'CASH'
+  const activePayMode: 'CASH' | 'UPI' = isPaid
+    ? savedIsCash
+      ? 'CASH'
+      : 'UPI'
+    : selectedPayMode ?? (savedIsCash ? 'CASH' : 'UPI')
+  const isCash = activePayMode === 'CASH'
+  const isHistoryOrder = ['DELIVERED', 'DELIVERY_FAILED', 'REASSIGNED'].includes(delivery.status)
+  const canConfirmPaymentNow =
+    !isPaid && ['OUT_FOR_DELIVERY', 'REACHED_CUSTOMER'].includes(delivery.status)
 
   async function handleStatusAction(action: 'start' | 'reach' | 'deliver') {
     setIsUpdatingStatus(true)
@@ -143,8 +153,7 @@ export default function RiderDeliveryDetailPage() {
     }
   }
 
-  async function handleFailSubmit(e: React.FormEvent) {
-    e.preventDefault()
+  async function submitFail() {
     setIsFailing(true)
     setFailError(null)
     try {
@@ -163,6 +172,11 @@ export default function RiderDeliveryDetailPage() {
     }
   }
 
+  function handleFailSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    void submitFail()
+  }
+
   const mapsQuery = order.address
     ? encodeURIComponent(`${order.address.fullAddress}, ${order.address.area}, ${order.address.city} ${order.address.pincode}`)
     : ''
@@ -171,11 +185,11 @@ export default function RiderDeliveryDetailPage() {
     <>
       <div className="mb-4">
         <Link
-          to="/rider/deliveries"
+          to={isHistoryOrder ? '/rider/history' : '/rider/deliveries'}
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-secondary hover:text-text"
         >
           <ArrowLeft className="size-3.5" />
-          Back to Assigned Deliveries
+          {isHistoryOrder ? 'Back to Delivery History' : 'Back to Assigned Deliveries'}
         </Link>
       </div>
 
@@ -290,32 +304,73 @@ export default function RiderDeliveryDetailPage() {
               <div className="flex items-center justify-between">
                 <span className="text-xs text-text-secondary">Payment Status:</span>
                 {isPaid ? (
-                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-success bg-success/15 px-2.5 py-1 rounded">
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-success bg-primary-subtle px-2.5 py-1 rounded-full">
                     <ShieldCheck className="size-3.5" />
-                    Paid / Collected
+                    {savedIsCash ? 'Cash Collected' : 'Paid Online (UPI)'}
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-warning bg-warning/15 px-2.5 py-1 rounded">
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-warning bg-warning-subtle px-2.5 py-1 rounded-full">
                     Unpaid
                   </span>
                 )}
               </div>
 
+              {/* Doorstep Payment Mode Switch (Cash ↔ Online UPI QR) */}
+              {!isPaid && !isHistoryOrder && (
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-semibold text-text-muted uppercase tracking-wide">
+                    Choose Payment Option
+                  </p>
+                  <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-border bg-background p-1">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPayMode('CASH')}
+                      aria-pressed={isCash}
+                      className={`inline-flex h-10 items-center justify-center gap-1.5 rounded-lg font-heading text-xs font-semibold transition-all ${
+                        isCash
+                          ? 'bg-primary-dark text-white shadow-card'
+                          : 'text-text-secondary hover:bg-surface hover:text-text'
+                      }`}
+                    >
+                      <Banknote className="size-3.5" aria-hidden="true" />
+                      Cash
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPayMode('UPI')}
+                      aria-pressed={!isCash}
+                      className={`inline-flex h-10 items-center justify-center gap-1.5 rounded-lg font-heading text-xs font-semibold transition-all ${
+                        !isCash
+                          ? 'bg-primary-dark text-white shadow-card'
+                          : 'text-text-secondary hover:bg-surface hover:text-text'
+                      }`}
+                    >
+                      <QrCode className="size-3.5" aria-hidden="true" />
+                      Online UPI
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {/* CASH ON DELIVERY FLOW */}
               {isCash && (
-                <div className="rounded-control border border-border bg-card p-4 text-center space-y-3">
+                <div className="rounded-xl border border-border bg-background/60 p-4 text-center space-y-3">
                   <Banknote className="size-8 text-primary mx-auto" />
                   <div>
-                    <h5 className="font-bold text-xs text-text">Collect Cash from Customer</h5>
+                    <h5 className="font-bold text-xs text-text">
+                      {isPaid ? 'Cash Payment Collected' : 'Collect Cash from Customer'}
+                    </h5>
                     <p className="text-[11px] text-text-secondary mt-0.5">
-                      Collect exactly {grandTotalPaise != null ? formatPaise(grandTotalPaise) : 'amount'} in cash before handing medicines over.
+                      {isPaid
+                        ? `Recorded ${grandTotalPaise != null ? formatPaise(grandTotalPaise) : ''} in cash for store settlement.`
+                        : `Collect exactly ${grandTotalPaise != null ? formatPaise(grandTotalPaise) : 'amount'} in cash before handing medicines over.`}
                     </p>
                   </div>
 
-                  {allowedActions.canCollectCash && (
+                  {canConfirmPaymentNow && (
                     <PrimaryButton
                       onClick={() => setIsCashModalOpen(true)}
-                      className="w-full text-xs"
+                      className="w-full rounded-[10px] text-xs"
                       icon={Banknote}
                     >
                       Record Cash Received
@@ -324,16 +379,16 @@ export default function RiderDeliveryDetailPage() {
                 </div>
               )}
 
-              {/* STORE UPI QR CODE SCANNER FLOW (User Requirement: QR shown on Rider screen) */}
+              {/* STORE UPI QR CODE SCANNER FLOW */}
               {!isCash && (
-                <div className="rounded-control border border-border bg-card p-4 text-center space-y-3">
+                <div className="rounded-xl border border-border bg-background/60 p-4 text-center space-y-3">
                   <div className="flex items-center justify-center gap-1.5 text-xs font-semibold text-text">
                     <QrCode className="size-4 text-primary" />
                     Show Store UPI QR to Customer
                   </div>
 
                   {storeSettings?.upiQrUrl ? (
-                    <div className="inline-block p-2 bg-white rounded-control border border-border shadow-sm">
+                    <div className="inline-block p-2.5 bg-white rounded-xl border border-border shadow-card">
                       <img
                         src={storeSettings.upiQrUrl}
                         alt="Store UPI QR Code"
@@ -341,44 +396,50 @@ export default function RiderDeliveryDetailPage() {
                       />
                     </div>
                   ) : (
-                    <div className="size-44 flex flex-col items-center justify-center rounded-control border border-dashed border-border mx-auto text-text-secondary">
+                    <div className="size-44 flex flex-col items-center justify-center rounded-xl border border-dashed border-border-strong mx-auto text-text-secondary">
                       <QrCode className="size-10 opacity-30 mb-1" />
                       <span className="text-xs">No QR Code on file</span>
                     </div>
                   )}
 
-                  <div className="space-y-1">
-                    <div className="text-xs text-text-secondary">Payable:</div>
-                    <div className="text-base font-bold text-primary">
+                  <div className="space-y-1.5">
+                    <div className="text-xs text-text-secondary">Payable Amount</div>
+                    <div className="font-heading text-lg font-bold text-primary-dark tabular-nums">
                       {grandTotalPaise != null ? formatPaise(grandTotalPaise) : '—'}
                     </div>
                     {storeSettings?.upiId && (
-                      <p className="text-xs font-mono text-text bg-background inline-block px-2.5 py-1 rounded border border-border">
+                      <p className="text-xs font-mono text-text bg-surface inline-block px-2.5 py-1 rounded-lg border border-border">
                         UPI: {storeSettings.upiId}
                       </p>
                     )}
                     <p className="text-[11px] text-text-secondary mt-1">
-                      Customer scans this QR on your phone using GPay, PhonePe, Paytm, etc.
+                      Customer scans this QR using GPay, PhonePe, Paytm, or any UPI app.
                     </p>
 
-                    {!isPaid && (
+                    {canConfirmPaymentNow && (
                       <div className="pt-3 border-t border-border/70 space-y-1.5">
                         <PrimaryButton
                           onClick={handleConfirmOnlinePayment}
                           isLoading={isConfirmingOnline}
-                          className="w-full text-xs"
+                          className="w-full rounded-[10px] text-xs"
                           icon={CheckCircle2}
                         >
-                          Payment Done by Customer (Confirm UPI)
+                          Payment Done (Confirm Online UPI)
                         </PrimaryButton>
                         <p className="text-[10px] text-text-secondary">
-                          Click once the customer completes the payment on their phone.
+                          Updates Admin, Customer, and Rider panels automatically.
                         </p>
                       </div>
                     )}
 
+                    {!isPaid && !canConfirmPaymentNow && !isHistoryOrder && (
+                      <p className="pt-2 text-[11px] font-medium text-warning">
+                        Tap &ldquo;Start Delivery&rdquo; below first to confirm online payment at doorstep.
+                      </p>
+                    )}
+
                     {isPaid && (
-                      <div className="p-2.5 rounded bg-success-subtle text-success text-xs font-semibold flex items-center justify-center gap-1.5">
+                      <div className="p-2.5 rounded-lg bg-primary-subtle text-success text-xs font-semibold flex items-center justify-center gap-1.5">
                         <ShieldCheck className="size-4" />
                         Online UPI Payment Verified
                       </div>
@@ -526,7 +587,7 @@ export default function RiderDeliveryDetailPage() {
             <SecondaryButton onClick={() => setIsFailModalOpen(false)}>
               Back
             </SecondaryButton>
-            <DangerButton onClick={handleFailSubmit} isLoading={isFailing}>
+            <DangerButton onClick={submitFail} isLoading={isFailing}>
               Confirm Delivery Failed
             </DangerButton>
           </>

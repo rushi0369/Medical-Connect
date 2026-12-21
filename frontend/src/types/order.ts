@@ -37,6 +37,7 @@ export interface OrderSummary {
   status: OrderStatus
   createdAt: string
   updatedAt: string
+  location?: string | null
   customer?: { id: string; fullName: string; phone: string } | null
   photoCount: number
   itemCount: number

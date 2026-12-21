@@ -25,21 +25,27 @@ export default function CustomerDashboardPage() {
     <>
       <PageHeader title={`Hello, ${user?.fullName}`} description="Here is what is happening with your orders." />
 
-      <section className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-card bg-primary-dark p-5 text-surface sm:p-6">
-        <div className="flex min-w-0 flex-1 basis-64 items-start gap-4">
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-control bg-surface/12 text-primary-light">
+      <section className="relative mb-6 flex flex-wrap items-center justify-between gap-4 overflow-hidden rounded-card bg-gradient-to-br from-primary via-primary-dark to-primary-medium p-5 text-white shadow-card sm:p-6">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-12 -right-12 size-48 rounded-full bg-white/10 blur-2xl"
+        />
+        <div className="relative z-10 flex min-w-0 flex-1 basis-64 items-start gap-4">
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-control bg-white/15 text-primary-subtle">
             <Pill className="size-5" aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <h2 className="text-lg font-semibold">Request medicines</h2>
-            <p className="mt-0.5 text-sm text-surface-muted">
+            <h2 className="font-heading text-lg md:text-[1.375rem] leading-[1.3] font-semibold text-white">
+              Request medicines
+            </h2>
+            <p className="mt-0.5 text-sm text-primary-subtle/90">
               Send a photo or type what you need. The store checks availability and prepares your bill.
             </p>
           </div>
         </div>
         <Link
           to="/customer/requests/new"
-          className="rounded-control bg-primary-light px-4 py-2 text-sm font-semibold text-primary-dark transition-colors hover:bg-surface"
+          className="relative z-10 inline-flex min-h-12 md:min-h-10 w-full sm:w-auto items-center justify-center rounded-full bg-white px-5 py-2.5 font-heading text-[15px] md:text-sm font-semibold text-primary transition-all duration-150 hover:bg-primary-subtle active:scale-[0.98]"
         >
           Request Medicines →
         </Link>
@@ -75,8 +81,13 @@ export default function CustomerDashboardPage() {
                     return (
                       <li key={order.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
                         <div className="min-w-0">
-                          <p className="text-sm font-semibold text-text">{order.orderNumber}</p>
-                          <p className="text-xs text-text-secondary">{formatDateTime(order.createdAt)}</p>
+                          <Link
+                            to={`/customer/orders/${order.id}`}
+                            className="text-sm font-semibold text-text hover:text-primary-dark hover:underline"
+                          >
+                            {order.orderNumber}
+                          </Link>
+                          <p className="text-xs text-text-muted">{formatDateTime(order.createdAt)}</p>
                         </div>
                         <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
                       </li>

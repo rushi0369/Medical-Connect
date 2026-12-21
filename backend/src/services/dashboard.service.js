@@ -3,6 +3,7 @@ import {
   COLLECTED_PAYMENT_STATUSES,
   DELIVERY_STATUS,
   ORDER_STATUS,
+  PAYMENT_METHOD,
   PAYMENT_STATUS,
   ROLES,
   SETTLEMENT_STATUS,
@@ -12,10 +13,53 @@ import { Order } from '../models/Order.js';
 import { Payment } from '../models/Payment.js';
 import { User } from '../models/User.js';
 import { startOfTodayInIndia } from '../utils/time.js';
+import { findDueRefillCandidates } from './refillScheduler.service.js';
 
 export { startOfTodayInIndia };
 
 const ORDER_FINISHED_STATUSES = [ORDER_STATUS.DELIVERED, ORDER_STATUS.CANCELLED];
+const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+async function buildWeeklyOrderVolume(match = {}) {
+  const todayStart = startOfTodayInIndia();
+  const weekStart = new Date(todayStart.getTime() - 6 * DAY_MS);
+
+  const grouped = await Order.aggregate([
+    { $match: { ...match, createdAt: { $gte: weekStart } } },
+    {
+      $group: {
+        _id: {
+          $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: 'Asia/Kolkata' },
+        },
+        count: { $sum: 1 },
+      },
+    },
+  ]);
+
+  const countByDate = new Map(grouped.map((entry) => [entry._id, entry.count]));
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+  const weekdayFormatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Kolkata',
+    weekday: 'short',
+  });
+
+  return Array.from({ length: 7 }, (_, index) => {
+    const dayDate = new Date(weekStart.getTime() + index * DAY_MS);
+    const key = formatter.format(dayDate);
+    const dayLabel = weekdayFormatter.format(dayDate) || DAY_LABELS[dayDate.getDay()];
+    return {
+      date: key,
+      day: dayLabel,
+      count: countByDate.get(key) ?? 0,
+    };
+  });
+}
 
 async function countOrdersByStatus(match = {}) {
   const groups = await Order.aggregate([{ $match: match }, { $group: { _id: '$status', count: { $sum: 1 } } }]);
@@ -46,6 +90,8 @@ export async function getAdminSummary() {
     pendingPayments,
     cashSettlementPendingPaise,
     recentOrders,
+    weeklyOrderVolume,
+    refillSnapshot,
   ] = await Promise.all([
     countOrdersByStatus(),
     User.countDocuments({ role: ROLES.CUSTOMER }),
@@ -67,9 +113,30 @@ export async function getAdminSummary() {
       .limit(6)
       .select('orderNumber status updatedAt customer')
       .populate('customer', 'fullName'),
+    buildWeeklyOrderVolume(),
+    findDueRefillCandidates().catch(() => ({
+      reminderDays: 25,
+      reminderMinutes: null,
+      candidates: [],
+    })),
   ]);
 
   const busyActiveRiders = await User.countDocuments({ _id: { $in: busyRiderIds }, isActive: true });
+
+  const refillDuePreview = (refillSnapshot.candidates ?? []).slice(0, 3).map(({ customer, order, invoice }) => {
+    const items =
+      (invoice?.lineItems?.length ? invoice.lineItems : null) ||
+      (order?.lineItems?.length ? order.lineItems : null) ||
+      (order?.requestedItems?.length ? order.requestedItems : null) ||
+      [];
+    const medicinesText = items.length > 0 ? items.map((item) => item.description).slice(0, 2).join(', ') : order.orderNumber;
+    return {
+      customerId: String(customer._id),
+      customerName: customer.fullName,
+      orderNumber: order.orderNumber,
+      medicinesText,
+    };
+  });
 
   return {
     totalCustomers,
@@ -89,6 +156,11 @@ export async function getAdminSummary() {
     todayRevenuePaise,
     pendingPayments,
     cashSettlementPendingPaise,
+    weeklyOrderVolume,
+    refillReminderDays: refillSnapshot.reminderDays ?? 25,
+    refillReminderMinutes: refillSnapshot.reminderMinutes ?? null,
+    refillDueCount: refillSnapshot.candidates?.length ?? 0,
+    refillDuePreview,
     recentOrders: recentOrders.map((order) => ({
       id: order.id,
       orderNumber: order.orderNumber,
@@ -101,9 +173,10 @@ export async function getAdminSummary() {
 
 /** Always limited to the logged-in customer's own orders. */
 export async function getCustomerSummary(customerId) {
-  const [orderCounts, recentOrders] = await Promise.all([
+  const [orderCounts, recentOrders, weeklyOrderVolume] = await Promise.all([
     countOrdersByStatus({ customer: customerId }),
     Order.find({ customer: customerId }).sort({ createdAt: -1 }).limit(5).select('orderNumber status createdAt'),
+    buildWeeklyOrderVolume({ customer: customerId }),
   ]);
 
   const finished = ORDER_FINISHED_STATUSES.reduce((sum, status) => sum + (orderCounts[status] ?? 0), 0);
@@ -113,6 +186,7 @@ export async function getCustomerSummary(customerId) {
     activeOrders: total(orderCounts) - finished,
     pendingApprovals: orderCounts[ORDER_STATUS.WAITING_FOR_CUSTOMER_APPROVAL] ?? 0,
     completedDeliveries: orderCounts[ORDER_STATUS.DELIVERED] ?? 0,
+    weeklyOrderVolume,
     recentOrders: recentOrders.map((order) => ({
       id: order.id,
       orderNumber: order.orderNumber,
@@ -129,8 +203,8 @@ export async function getRiderSummary(riderId) {
       { $match: { rider: riderId } },
       { $group: { _id: { status: '$status', isCurrent: '$isCurrent' }, count: { $sum: 1 } } },
     ]),
-    sumPaise({ collectedBy: riderId }, 'collectedAmountPaise'),
-    sumPaise({ collectedBy: riderId, settlementStatus: SETTLEMENT_STATUS.PENDING }, 'collectedAmountPaise'),
+    sumPaise({ collectedBy: riderId, method: PAYMENT_METHOD.CASH }, 'collectedAmountPaise'),
+    sumPaise({ collectedBy: riderId, method: PAYMENT_METHOD.CASH, settlementStatus: SETTLEMENT_STATUS.PENDING }, 'collectedAmountPaise'),
   ]);
 
   const count = (status, { currentOnly = false } = {}) =>

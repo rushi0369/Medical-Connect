@@ -3,6 +3,8 @@ import {
   editableEmailSchema,
   editableShortText,
   fullNameSchema,
+  newPasswordSchema,
+  objectIdSchema,
   optionalEmailSchema,
   optionalShortText,
   paginationSchema,
@@ -14,13 +16,16 @@ export const listRidersQuerySchema = paginationSchema.extend({
   status: z.enum(['all', 'active', 'inactive']).default('all'),
 });
 
-// No password field: the system generates a temporary one that is shown to the admin once.
 export const createRiderSchema = z.object({
   fullName: fullNameSchema,
   phone: phoneSchema,
   email: optionalEmailSchema,
   vehicleNumber: optionalShortText(20),
   notes: optionalShortText(500),
+  customPassword: z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    newPasswordSchema.optional(),
+  ),
 });
 
 export const updateRiderSchema = z
@@ -68,4 +73,8 @@ export const adminListDeliveriesQuerySchema = paginationSchema.extend({
   scope: z.enum(['all', 'active', 'history']).default('all'),
   status: optionalShortText(50),
   riderId: optionalShortText(50),
+});
+
+export const bulkRiderIdsSchema = z.object({
+  riderIds: z.array(objectIdSchema).min(1, 'Select at least one rider.'),
 });

@@ -10,6 +10,7 @@ export interface RiderInput {
   email: string
   vehicleNumber: string
   notes: string
+  customPassword?: string
 }
 
 export async function fetchRiders(

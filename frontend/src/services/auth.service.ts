@@ -44,7 +44,12 @@ export async function logout() {
   await api.post('/auth/logout')
 }
 
-export async function changePassword(input: { currentPassword: string; newPassword: string }) {
+export async function requestPasswordChangeOtp() {
+  const { data } = await api.post<ApiSuccess<{ maskedEmail: string }>>('/auth/change-password/otp')
+  return data
+}
+
+export async function changePassword(input: { currentPassword: string; newPassword: string; otp?: string }) {
   const { data } = await api.post<UserResponse>('/auth/change-password', input)
   return data.data.user
 }
@@ -52,10 +57,9 @@ export async function changePassword(input: { currentPassword: string; newPasswo
 export interface RequestResetResult {
   identifier: string
   fullName?: string
+  maskedEmail?: string | null
   maskedPhone?: string | null
   hasEmail?: boolean
-  otp?: string
-  whatsappUrl?: string | null
 }
 
 export async function requestPasswordReset(identifier: string): Promise<ApiSuccess<RequestResetResult>> {

@@ -68,6 +68,10 @@ const orderSchema = new Schema(
     invoiceVersion: { type: Number, min: 1 },
     payment: { type: Schema.Types.ObjectId, ref: 'Payment', validate: refExists('Payment') },
     delivery: { type: Schema.Types.ObjectId, ref: 'Delivery', validate: refExists('Delivery') },
+    deliveredAt: { type: Date },
+    refillReminderSentAt: { type: Date },
+    refillWhatsappSentAt: { type: Date },
+    refillWhatsappMessageId: { type: String, trim: true, maxlength: 120 },
     cancellation: {
       type: new Schema(
         {
@@ -88,6 +92,7 @@ orderSchema.index({ orderNumber: 1 }, { unique: true });
 orderSchema.index({ customer: 1, createdAt: -1 });
 orderSchema.index({ status: 1, createdAt: -1 });
 orderSchema.index({ currentRider: 1, status: 1 });
+orderSchema.index({ status: 1, refillReminderSentAt: 1, updatedAt: 1 });
 
 orderSchema.pre('validate', function requireSomethingRequested() {
   if (this.isNew && this.requestPhotos.length === 0 && this.requestedItems.length === 0) {

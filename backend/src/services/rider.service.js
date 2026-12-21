@@ -2,12 +2,15 @@ import mongoose from 'mongoose';
 import { AUDIT_ACTION, ROLES } from '../config/constants.js';
 import { nextSequence } from '../models/Counter.js';
 import { Delivery } from '../models/Delivery.js';
+import { Notification } from '../models/Notification.js';
 import { Order } from '../models/Order.js';
 import { User } from '../models/User.js';
 import { AppError } from '../utils/AppError.js';
 import { disconnectUser } from '../sockets/index.js';
+import { env } from '../config/env.js';
 import { recordAudit } from './audit.service.js';
 import { generateTemporaryPassword, hashPassword } from './auth.service.js';
+import { sendRiderWelcomeEmail } from './email.service.js';
 
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -44,7 +47,8 @@ export async function listRiders({ page, pageSize, search, status }) {
 export const getRider = (id) => findRiderOrThrow(id);
 
 export async function createRider(input, admin, req) {
-  const temporaryPassword = generateTemporaryPassword();
+  const usedCustomPassword = Boolean(input.customPassword);
+  const temporaryPassword = input.customPassword || generateTemporaryPassword();
   const passwordHash = await hashPassword(temporaryPassword);
   let rider;
 
@@ -58,7 +62,7 @@ export async function createRider(input, admin, req) {
           email: input.email,
           passwordHash,
           role: ROLES.RIDER,
-          mustChangePassword: true,
+          mustChangePassword: !usedCustomPassword,
           createdBy: admin._id,
           riderProfile: {
             riderId: formatRiderId(sequence),
@@ -74,11 +78,26 @@ export async function createRider(input, admin, req) {
       action: AUDIT_ACTION.RIDER_CREATED,
       entityType: 'User',
       entityId: rider._id,
-      metadata: { riderId: rider.riderProfile.riderId },
+      metadata: { riderId: rider.riderProfile.riderId, customPassword: usedCustomPassword },
       req,
       session,
     });
   });
+
+  if (rider.email) {
+    try {
+      await sendRiderWelcomeEmail({
+        to: rider.email,
+        fullName: rider.fullName,
+        riderId: rider.riderProfile.riderId,
+        phone: rider.phone,
+        temporaryPassword,
+        loginUrl: `${env.CLIENT_URL}/login`,
+      });
+    } catch (error) {
+      console.warn(`Could not send rider welcome email to ${rider.email}:`, error.message);
+    }
+  }
 
   return { rider, temporaryPassword };
 }
@@ -166,8 +185,14 @@ export async function deleteRider(id, admin, req) {
   const rider = await findRiderOrThrow(id);
 
   await mongoose.connection.transaction(async (session) => {
+    const riderDeliveries = await Delivery.find({ rider: rider._id }).select('_id').session(session);
+    const deliveryIds = riderDeliveries.map((d) => d._id);
+    if (deliveryIds.length > 0) {
+      await Order.updateMany({ delivery: { $in: deliveryIds } }, { $unset: { delivery: 1 } }).session(session);
+    }
     await Delivery.deleteMany({ rider: rider._id }).session(session);
     await Order.updateMany({ currentRider: rider._id }, { $unset: { currentRider: 1 } }).session(session);
+    await Notification.deleteMany({ recipient: rider._id }).session(session);
     await User.findByIdAndDelete(rider._id).session(session);
 
     await recordAudit({
@@ -193,8 +218,14 @@ export async function deleteRiders(ids, admin, req) {
 
   const targetIds = riders.map((r) => r._id);
   await mongoose.connection.transaction(async (session) => {
+    const riderDeliveries = await Delivery.find({ rider: { $in: targetIds } }).select('_id').session(session);
+    const deliveryIds = riderDeliveries.map((d) => d._id);
+    if (deliveryIds.length > 0) {
+      await Order.updateMany({ delivery: { $in: deliveryIds } }, { $unset: { delivery: 1 } }).session(session);
+    }
     await Delivery.deleteMany({ rider: { $in: targetIds } }).session(session);
     await Order.updateMany({ currentRider: { $in: targetIds } }, { $unset: { currentRider: 1 } }).session(session);
+    await Notification.deleteMany({ recipient: { $in: targetIds } }).session(session);
     await User.deleteMany({ _id: { $in: targetIds } }).session(session);
 
     for (const rider of riders) {

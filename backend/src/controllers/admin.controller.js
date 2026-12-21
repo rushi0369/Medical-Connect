@@ -8,6 +8,11 @@ import {
   resetCustomerCredentials,
   updateCustomerByAdmin,
 } from '../services/customer.service.js';
+import {
+  processDueRefillReminders,
+  sendCustomerRefillEmailNow,
+  sendCustomerRefillWhatsAppNow,
+} from '../services/refillScheduler.service.js';
 import { getAdminSummary } from '../services/dashboard.service.js';
 import {
   assignRider,
@@ -22,6 +27,7 @@ import {
   deleteInvoice as deleteInvoiceService,
   deleteInvoices as deleteInvoicesService,
   getInvoiceForViewer,
+  getLastMedicinePrices as getLastMedicinePricesService,
   listInvoices as listInvoicesService,
   saveDraft,
   sendInvoice as sendInvoiceService,
@@ -72,13 +78,14 @@ export async function getDashboardSummary(_req, res) {
 
 // Order Management
 export async function listOrders(req, res) {
-  const { page, pageSize, status, search } = req.validated.query;
+  const { page, pageSize, status, search, sort } = req.validated.query;
   const { orders, totalItems } = await listOrdersService({
     viewer: req.user,
     page,
     pageSize,
     statuses: status ? [status] : undefined,
     search,
+    sort,
   });
 
   return sendSuccess(res, {
@@ -131,7 +138,7 @@ export async function deleteOrder(req, res) {
 }
 
 export async function purgeOldOrders(req, res) {
-  const { days, scope } = req.body || {};
+  const { days, scope } = req.validated.body;
   const result = await purgeOldOrdersService({ days, scope }, req.user, req);
   return sendSuccess(res, {
     message: `Successfully purged ${result.deletedOrdersCount} old order(s) and freed ${result.freedPhotosCount} image(s).`,
@@ -140,7 +147,7 @@ export async function purgeOldOrders(req, res) {
 }
 
 export async function bulkDeleteOrders(req, res) {
-  const { orderIds } = req.body || {};
+  const { orderIds } = req.validated.body;
   const result = await deleteOrdersService(orderIds, req.user, req);
   return sendSuccess(res, {
     message: `Successfully deleted ${result.deletedCount} order(s) permanently from the database.`,
@@ -149,6 +156,16 @@ export async function bulkDeleteOrders(req, res) {
 }
 
 // Invoices & Billing
+export async function getLastMedicinePrices(req, res) {
+  const rawNames = typeof req.query.names === 'string' ? req.query.names : '';
+  const names = rawNames
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const prices = await getLastMedicinePricesService(names);
+  return sendSuccess(res, { data: { prices } });
+}
+
 export async function saveInvoiceDraft(req, res) {
   const invoice = await saveDraft(req.params.id, req.validated.body, req.user, req);
   return sendSuccess(res, {
@@ -227,15 +244,15 @@ export async function deleteInvoice(req, res) {
 }
 
 export async function bulkDeleteInvoices(req, res) {
-  const { invoiceIds } = req.body;
+  const { invoiceIds } = req.validated.body;
   const result = await deleteInvoicesService(invoiceIds, req.user, req);
   return sendSuccess(res, { message: `${result.count} invoice(s) permanently deleted from database.` });
 }
 
 // Customer Management
 export async function listAllCustomers(req, res) {
-  const { page, pageSize, search } = req.validated.query;
-  const { customers, totalItems } = await listCustomers({ page, pageSize, search });
+  const { page, pageSize, search, filter, sort } = req.validated.query;
+  const { customers, totalItems, counts } = await listCustomers({ page, pageSize, search, filter, sort });
   return sendSuccess(res, {
     data: customers,
     meta: {
@@ -243,6 +260,7 @@ export async function listAllCustomers(req, res) {
       pageSize,
       totalItems,
       totalPages: Math.ceil(totalItems / pageSize) || 1,
+      counts,
     },
   });
 }
@@ -271,7 +289,7 @@ export async function deleteCustomer(req, res) {
 }
 
 export async function bulkDeleteCustomers(req, res) {
-  const { customerIds } = req.body || {};
+  const { customerIds } = req.validated.body;
   const result = await deleteCustomersByAdmin(customerIds, req.user, req);
   return sendSuccess(res, {
     message: `Successfully deleted ${result.deletedCount} customer(s) and their records permanently from the database.`,
@@ -288,6 +306,41 @@ export async function resetCustomerPassword(req, res) {
       customer: serializeUser(result.customer),
       temporaryPassword: result.temporaryPassword,
     },
+  });
+}
+
+export async function runRefillCheck(req, res) {
+  const result = await processDueRefillReminders({ actor: req.user, req, ignoreToggle: true });
+  return sendSuccess(res, {
+    message:
+      result.sentCount > 0
+        ? `Sent ${result.sentCount} automatic refill reminder(s) (${result.emailedCount} emailed, ${result.whatsappCount} WhatsApp).`
+        : 'Checked all customers — no new overdue refill reminders to send right now.',
+    data: result,
+  });
+}
+
+export async function sendCustomerRefillEmail(req, res) {
+  const result = await sendCustomerRefillEmailNow(req.params.id, {
+    ...req.validated.body,
+    actor: req.user,
+    req,
+  });
+  return sendSuccess(res, {
+    message: `Refill reminder email sent to ${result.email}.`,
+    data: result,
+  });
+}
+
+export async function sendCustomerRefillWhatsApp(req, res) {
+  const result = await sendCustomerRefillWhatsAppNow(req.params.id, {
+    ...req.validated.body,
+    actor: req.user,
+    req,
+  });
+  return sendSuccess(res, {
+    message: `WhatsApp refill reminder sent automatically to ${result.phone}.`,
+    data: result,
   });
 }
 
@@ -429,7 +482,7 @@ export async function deleteDelivery(req, res) {
 }
 
 export async function bulkDeleteDeliveries(req, res) {
-  const { deliveryIds } = req.body || {};
+  const { deliveryIds } = req.validated.body;
   const result = await deleteDeliveriesService(deliveryIds, req.user, req);
   return sendSuccess(res, {
     message: `Successfully deleted ${result.deletedCount} delivery record(s) from database.`,
@@ -490,7 +543,7 @@ export async function recordRefund(req, res) {
 
 export async function updatePayment(req, res) {
   const { id } = req.params;
-  const payment = await updatePaymentService(id, req.body || {}, req.user, req);
+  const payment = await updatePaymentService(id, req.validated.body, req.user, req);
   return sendSuccess(res, {
     message: 'Payment details updated successfully.',
     data: payment,
@@ -507,7 +560,7 @@ export async function deletePayment(req, res) {
 }
 
 export async function bulkDeletePayments(req, res) {
-  const { paymentIds } = req.body || {};
+  const { paymentIds } = req.validated.body;
   const result = await deletePaymentsService(paymentIds, req.user, req);
   return sendSuccess(res, {
     message: `Successfully deleted ${result.deletedCount} payment record(s) from database.`,
@@ -517,7 +570,7 @@ export async function bulkDeletePayments(req, res) {
 
 // Reports & Analytics
 export async function getReports(req, res) {
-  const { from, to, groupBy = 'day' } = req.query;
+  const { from, to, groupBy } = req.validated.query;
   const toDate = to ? new Date(to) : new Date(Date.now() + 24 * 60 * 60 * 1000);
   const fromDate = from ? new Date(from) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
 
