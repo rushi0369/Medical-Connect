@@ -117,7 +117,7 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <div className="animate-auth-fade-up overflow-hidden rounded-[28px] border border-primary-light/70 bg-surface shadow-overlay">
+    <div className="animate-auth-fade-up overflow-hidden rounded-2xl border border-border bg-surface shadow-card">
       {/* Clean top navigation bar matching Verification screen */}
       <div className="relative flex items-center justify-center px-6 pt-6 pb-2">
         {step === 'verify' ? (

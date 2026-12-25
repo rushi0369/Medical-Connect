@@ -1,8 +1,8 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import axios from 'axios'
-import { ArrowLeft, ArrowRight, Eye, EyeOff, Lock, Mail, MapPin, Phone, User, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Eye, EyeOff, Lock, Mail, MapPin, Phone, User } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { Link } from 'react-router'
 import { z } from 'zod'
 import { OutlineButton, PrimaryButton } from '../../components/ui/Button'
@@ -41,10 +41,21 @@ const registerSchema = z
 type RegisterValues = z.infer<typeof registerSchema>
 
 const fieldInputClasses =
-  'h-12 w-full rounded-xl border border-border-strong bg-surface pr-4 pl-11 text-base text-text transition-all duration-150 placeholder:text-text-muted focus:border-primary-dark focus:outline-none focus:ring-3 focus:ring-primary-medium/25 aria-invalid:border-danger md:text-sm'
+  'h-11 w-full rounded-xl border border-border-strong bg-surface pr-4 pl-10 text-base text-text transition-all duration-150 placeholder:text-text-muted focus:border-primary focus:outline-none focus:ring-3 focus:ring-primary/20 aria-invalid:border-danger md:text-sm'
 
 const plainInputClasses =
-  'h-12 w-full rounded-xl border border-border-strong bg-surface px-4 text-base text-text transition-all duration-150 placeholder:text-text-muted focus:border-primary-dark focus:outline-none focus:ring-3 focus:ring-primary-medium/25 aria-invalid:border-danger md:text-sm'
+  'h-11 w-full rounded-xl border border-border-strong bg-surface px-3.5 text-base text-text transition-all duration-150 placeholder:text-text-muted focus:border-primary focus:outline-none focus:ring-3 focus:ring-primary/20 aria-invalid:border-danger md:text-sm'
+
+function getPasswordStrength(pw: string): { score: number; label: string; color: string } {
+  if (!pw) return { score: 0, label: '', color: 'bg-border' }
+  let score = 0
+  if (pw.length >= 8) score += 1
+  if (/[A-Za-z]/.test(pw) && /\d/.test(pw)) score += 1
+  if (/[^A-Za-z0-9]/.test(pw) || pw.length >= 12) score += 1
+  if (score === 1) return { score: 1, label: 'Weak', color: 'bg-danger' }
+  if (score === 2) return { score: 2, label: 'Good', color: 'bg-warning' }
+  return { score: 3, label: 'Strong', color: 'bg-success' }
+}
 
 export default function RegisterPage() {
   const { register: createAccount } = useAuth()
@@ -59,6 +70,7 @@ export default function RegisterPage() {
     handleSubmit,
     trigger,
     setError,
+    control,
     formState: { errors, isSubmitting },
   } = useForm<RegisterValues>({
     resolver: zodResolver(registerSchema),
@@ -71,6 +83,9 @@ export default function RegisterPage() {
       address: { fullAddress: '', area: '', city: '', state: '', pincode: '', deliveryInstructions: '' },
     },
   })
+
+  const watchedPassword = useWatch({ control, name: 'password', defaultValue: '' })
+  const passwordStrength = getPasswordStrength(watchedPassword)
 
   useEffect(() => {
     if (!isShaking) return
@@ -117,19 +132,21 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="animate-auth-fade-up overflow-hidden rounded-[32px] border border-primary-light/70 bg-surface shadow-[0_24px_60px_-16px_rgba(15,42,29,0.22)]">
-      <div className={`px-6 pt-8 pb-4 sm:px-8 ${isShaking ? 'animate-auth-shake' : ''}`}>
-        <div className="text-center">
-          <h1 className="font-heading text-2xl font-bold tracking-tight text-text sm:text-[1.75rem]">Hello</h1>
-          <p className="mt-1 text-xs text-text-muted">Create your CK Medical account</p>
+    <div className="animate-auth-fade-up rounded-2xl border border-border bg-surface p-6 shadow-card sm:p-8">
+      <div className={isShaking ? 'animate-auth-shake' : ''}>
+        <div>
+          <h1 className="font-heading text-2xl font-bold tracking-tight text-text sm:text-[1.75rem]">
+            Create account
+          </h1>
+          <p className="mt-1 text-sm text-text-muted">Register as a CK Medical customer in 2 quick steps.</p>
 
-          <div className="mt-4 inline-flex items-center gap-1 rounded-full border border-border bg-background p-1 text-xs font-medium text-text-secondary">
+          <div className="mt-4 inline-flex items-center gap-1 rounded-xl border border-border bg-surface-muted p-1 text-xs font-medium text-text-secondary">
             <button
               type="button"
               onClick={() => setStep(1)}
-              className={`rounded-full px-3.5 py-1.5 transition-all duration-150 ${
+              className={`rounded-lg px-3.5 py-1.5 transition-all duration-150 ${
                 step === 1
-                  ? 'bg-primary-dark font-semibold text-white shadow-xs'
+                  ? 'bg-primary font-semibold text-white shadow-card'
                   : 'hover:text-text'
               }`}
             >
@@ -138,9 +155,9 @@ export default function RegisterPage() {
             <button
               type="button"
               onClick={handleNextStep}
-              className={`rounded-full px-3.5 py-1.5 transition-all duration-150 ${
+              className={`rounded-lg px-3.5 py-1.5 transition-all duration-150 ${
                 step === 2
-                  ? 'bg-primary-dark font-semibold text-white shadow-xs'
+                  ? 'bg-primary font-semibold text-white shadow-card'
                   : 'hover:text-text'
               }`}
             >
@@ -249,7 +266,26 @@ export default function RegisterPage() {
                     {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                   </button>
                 </div>
-                <p className="mt-1 pl-1 text-[11px] text-text-muted">{PASSWORD_HINT}</p>
+                <div className="flex items-center justify-between gap-2 pt-1.5">
+                  <p className="text-[11px] text-text-muted">{PASSWORD_HINT}</p>
+                  {passwordStrength.score > 0 && (
+                    <span className="text-[11px] font-semibold text-text-secondary">
+                      {passwordStrength.label}
+                    </span>
+                  )}
+                </div>
+                {passwordStrength.score > 0 && (
+                  <div className="mt-1 grid grid-cols-3 gap-1">
+                    {[1, 2, 3].map((lvl) => (
+                      <span
+                        key={lvl}
+                        className={`h-1 rounded-full transition-colors ${
+                          passwordStrength.score >= lvl ? passwordStrength.color : 'bg-border'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                )}
                 {errors.password?.message && (
                   <p role="alert" className="mt-0.5 pl-1 text-xs font-medium text-danger-text">
                     {errors.password.message}
@@ -293,7 +329,7 @@ export default function RegisterPage() {
                 <button
                   type="button"
                   onClick={handleNextStep}
-                  className="group flex h-12 w-full items-center justify-center gap-2 rounded-full bg-primary-dark font-heading text-sm font-bold tracking-wider text-white uppercase shadow-[0_8px_20px_-6px_rgba(15,42,29,0.5)] transition-all duration-150 hover:bg-primary active:scale-[0.98]"
+                  className="group flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary font-heading text-sm font-semibold text-white shadow-card transition-all duration-150 hover:bg-primary-dark active:scale-[0.98]"
                 >
                   <span>Next: Address</span>
                   <ArrowRight className="size-4 transition-transform duration-150 group-hover:translate-x-0.5" />
@@ -418,7 +454,7 @@ export default function RegisterPage() {
                 <PrimaryButton
                   type="submit"
                   isLoading={isSubmitting}
-                  className="w-full rounded-full bg-primary-dark font-bold tracking-wider uppercase shadow-[0_8px_20px_-6px_rgba(15,42,29,0.5)] hover:bg-primary sm:flex-1"
+                  className="w-full rounded-xl sm:flex-1"
                 >
                   {isSubmitting ? 'Creating...' : 'Create Account'}
                 </PrimaryButton>
@@ -427,97 +463,15 @@ export default function RegisterPage() {
           )}
         </form>
 
-        <p className="mt-4 text-center text-xs text-text-secondary">
+        <p className="mt-6 border-t border-border pt-5 text-center text-xs text-text-secondary">
           Already have an account?{' '}
           <Link
             to="/login"
-            className="font-bold text-primary underline underline-offset-2 transition-colors hover:text-primary-dark"
+            className="font-semibold text-primary underline underline-offset-2 transition-colors hover:text-primary-dark"
           >
-            Login
+            Sign In
           </Link>
         </p>
-      </div>
-
-      {/* Bottom Smooth Botanical Aurora & Layered Wave Footer (matches Login Option A) */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-[#0B1F15] via-[#1B3D2B] to-[#305036] pt-16 pb-6 text-center text-white">
-        {/* Velvety drifting aurora glow orbs */}
-        <div
-          aria-hidden="true"
-          className="animate-auth-aurora pointer-events-none absolute -bottom-12 -right-12 size-44 rounded-full bg-primary-medium/45 blur-3xl"
-        />
-        <div
-          aria-hidden="true"
-          className="animate-auth-aurora-alt pointer-events-none absolute -bottom-10 -left-14 size-44 rounded-full bg-primary-light/30 blur-3xl"
-        />
-
-        {/* Three-layer silky inverted S-curve waves from white form into aurora footer */}
-        <svg
-          viewBox="0 0 460 80"
-          preserveAspectRatio="none"
-          aria-hidden="true"
-          className="animate-auth-wave-slow pointer-events-none absolute -top-px -left-[8%] h-18 w-[116%]"
-        >
-          <path
-            d="M0,54 C95,12 185,72 275,54 C355,38 410,68 460,56 L460,0 L0,0 Z"
-            fill="#AEC3B0"
-            fillOpacity="0.38"
-          />
-        </svg>
-
-        <svg
-          viewBox="0 0 460 80"
-          preserveAspectRatio="none"
-          aria-hidden="true"
-          className="animate-auth-wave pointer-events-none absolute -top-px -left-[8%] h-16 w-[116%]"
-        >
-          <path
-            d="M0,42 C110,6 200,62 310,50 C385,42 425,58 460,46 L460,0 L0,0 Z"
-            fill="#E3EED4"
-            fillOpacity="0.58"
-          />
-        </svg>
-
-        <svg
-          viewBox="0 0 400 66"
-          preserveAspectRatio="none"
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 -top-px h-13 w-full"
-        >
-          <path
-            d="M0,38 C90,4 190,54 290,42 C345,36 378,28 400,20 L400,0 L0,0 Z"
-            fill="#FFFFFF"
-          />
-        </svg>
-
-        {/* Floating Glass Close / Back-to-Login Medallion */}
-        <div className="relative z-10 -mt-12 flex justify-center">
-          <div className="relative flex size-15 items-center justify-center">
-            <span
-              aria-hidden="true"
-              className="animate-auth-pulse-ring absolute inset-1 rounded-full bg-primary-light/50"
-            />
-            <span
-              aria-hidden="true"
-              className="absolute inset-0 rounded-full border border-white/40 bg-primary-subtle/35 backdrop-blur-sm"
-            />
-            <Link
-              to="/login"
-              aria-label="Back to login"
-              title="Back to login"
-              className="relative flex size-12 items-center justify-center rounded-full border-2 border-white bg-gradient-to-b from-white via-[#F6FAF4] to-[#E7F0E4] text-primary shadow-[0_10px_24px_-4px_rgba(15,42,29,0.25)] transition-transform duration-150 hover:scale-105"
-            >
-              <X className="size-5" strokeWidth={2.2} aria-hidden="true" />
-            </Link>
-          </div>
-        </div>
-
-        {/* Subtle brand pill footer */}
-        <div className="relative z-10 mt-3.5 flex justify-center">
-          <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-0.5 text-[10px] font-medium tracking-wide text-primary-subtle/90 backdrop-blur-md">
-            <span className="inline-flex size-1.5 rounded-full bg-[#B9E6BA]" aria-hidden="true" />
-            CK Medical &bull; Verified Pharmacy
-          </span>
-        </div>
       </div>
     </div>
   )

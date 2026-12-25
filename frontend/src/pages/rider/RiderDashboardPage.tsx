@@ -1,10 +1,12 @@
-import { Banknote, CircleAlert, CircleCheck, ClipboardList, Clock, PackageOpen, Truck } from 'lucide-react'
+import { Banknote, CircleAlert, CircleCheck, ClipboardList, Clock, PackageOpen, RefreshCw, Truck } from 'lucide-react'
 import { Link } from 'react-router'
+import { OutlineButton } from '../../components/ui/Button'
 import { DashboardCard } from '../../components/ui/DashboardCard'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { ErrorState } from '../../components/ui/ErrorState'
+import { KpiCard } from '../../components/ui/KpiCard'
 import { LoadingState } from '../../components/ui/LoadingState'
-import { StatCard } from '../../components/ui/StatCard'
+import { PageHeader } from '../../components/ui/PageHeader'
 import { useAsyncData } from '../../hooks/useAsyncData'
 import { useAuth } from '../../hooks/useAuth'
 import { fetchRiderSummary } from '../../services/dashboard.service'
@@ -17,12 +19,24 @@ export default function RiderDashboardPage() {
 
   return (
     <>
-      <header className="mb-5">
-        <h1 className="font-heading text-2xl md:text-[2rem] leading-[1.2] font-bold tracking-[-0.01em] text-text">
-          Hello, {user?.fullName}
-        </h1>
-        <p className="mt-1 text-sm font-medium text-text-muted">Rider ID: {user?.riderProfile?.riderId}</p>
-      </header>
+      <PageHeader
+        title={`Hello, ${user?.fullName}`}
+        description={`Rider ID: ${user?.riderProfile?.riderId ?? '—'}`}
+        actions={
+          <div className="flex items-center gap-2">
+            <OutlineButton icon={RefreshCw} onClick={reload} className="min-h-10 px-3.5 text-xs">
+              Refresh
+            </OutlineButton>
+            <Link
+              to="/rider/deliveries"
+              className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-primary px-4 py-2 font-heading text-xs font-semibold text-white shadow-card transition-all duration-150 hover:bg-primary-dark active:scale-[0.98]"
+            >
+              <Truck className="size-3.5" aria-hidden="true" />
+              Assigned Queue
+            </Link>
+          </div>
+        }
+      />
 
       {error ? (
         <DashboardCard>
@@ -31,54 +45,102 @@ export default function RiderDashboardPage() {
       ) : isLoading || !summary ? (
         <LoadingState label="Loading your deliveries..." />
       ) : (
-        <>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
-            <StatCard variant="hero" icon={ClipboardList} label="Assigned" value={summary.assignedDeliveries} />
-            <StatCard icon={Clock} label="Pending" value={summary.pendingDeliveries} tone="warning" />
-            <StatCard icon={Truck} label="Out for delivery" value={summary.outForDelivery} tone="info" />
-            <StatCard icon={CircleCheck} label="Completed" value={summary.completedDeliveries} tone="success" />
-            <StatCard icon={CircleAlert} label="Failed" value={summary.failedDeliveries} tone="danger" />
-            <StatCard
-              icon={Banknote}
-              label="Cash collected"
-              value={formatPaise(summary.cashCollectedPaise)}
-              hint={
-                summary.cashSettlementPendingPaise > 0
-                  ? `${formatPaise(summary.cashSettlementPendingPaise)} to hand in`
-                  : undefined
-              }
+        <div className="space-y-5">
+          {/* 4 Primary Shift KPI Cards */}
+          <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+            <KpiCard
+              icon={ClipboardList}
+              label="Assigned Today"
+              value={summary.assignedDeliveries}
+              deltaText={`${summary.pendingDeliveries} waiting`}
+              deltaTone={summary.pendingDeliveries > 0 ? 'warning' : 'positive'}
+              tone="primary"
+              to="/rider/deliveries"
+            />
+            <KpiCard
+              icon={Truck}
+              label="Out for Delivery"
+              value={summary.outForDelivery}
+              deltaText="Active"
+              deltaTone="neutral"
+              tone="info"
+              to="/rider/deliveries"
+            />
+            <KpiCard
+              icon={CircleCheck}
+              label="Completed"
+              value={summary.completedDeliveries}
+              deltaText={summary.failedDeliveries > 0 ? `${summary.failedDeliveries} failed` : 'On track'}
+              deltaTone={summary.failedDeliveries > 0 ? 'negative' : 'positive'}
               tone="success"
+              to="/rider/history"
+            />
+            <KpiCard
+              icon={Banknote}
+              label="Cash Collected"
+              value={formatPaise(summary.cashCollectedPaise)}
+              deltaText={
+                summary.cashSettlementPendingPaise > 0
+                  ? `${formatPaise(summary.cashSettlementPendingPaise)} pending`
+                  : 'Settled'
+              }
+              deltaTone={summary.cashSettlementPendingPaise > 0 ? 'warning' : 'positive'}
+              tone="success"
+              to="/rider/history"
             />
           </div>
 
-          <DashboardCard title="Your deliveries" className="mt-5">
+          <DashboardCard title="Active Delivery Queue">
             {summary.assignedDeliveries > 0 ? (
-              <div className="flex flex-col items-center justify-center p-6 text-center">
-                <div className="mb-3 flex size-12 items-center justify-center rounded-full bg-surface-muted text-primary-dark">
+              <div className="flex flex-col items-center justify-center rounded-xl border border-border bg-background/60 p-6 text-center">
+                <div className="mb-3 flex size-12 items-center justify-center rounded-xl bg-primary-subtle text-primary">
                   <Truck className="size-6" />
                 </div>
-                <h3 className="font-heading font-bold text-base text-text">
-                  You have {summary.assignedDeliveries} assigned {summary.assignedDeliveries === 1 ? 'order' : 'orders'}
+                <h3 className="font-heading text-base font-bold text-text">
+                  You have {summary.assignedDeliveries} assigned{' '}
+                  {summary.assignedDeliveries === 1 ? 'order' : 'orders'}
                 </h3>
-                <p className="mt-1 text-xs text-text-secondary max-w-sm">
-                  Review customer delivery addresses, view prescriptions, and navigate to delivery locations.
+                <p className="mt-1 max-w-sm text-xs text-text-secondary">
+                  View customer addresses, navigate with Google Maps, and collect Cash or Online UPI QR at the doorstep.
                 </p>
-                <Link
-                  to="/rider/deliveries"
-                  className="mt-4 inline-flex min-h-12 md:min-h-10 w-full sm:w-auto items-center justify-center gap-2 rounded-control bg-primary px-5 py-2.5 font-heading text-[15px] md:text-sm font-semibold text-white transition-all duration-150 hover:bg-primary-dark active:scale-[0.98]"
-                >
-                  Open Assigned Orders →
-                </Link>
+                <div className="mt-4 flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+                  <Link
+                    to="/rider/deliveries"
+                    className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-primary px-5 font-heading text-xs font-semibold text-white shadow-card transition-all duration-150 hover:bg-primary-dark active:scale-[0.98]"
+                  >
+                    Open Assigned Deliveries →
+                  </Link>
+                  <Link
+                    to="/rider/history"
+                    className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-border bg-surface px-5 font-heading text-xs font-semibold text-text-secondary transition-colors hover:border-primary hover:text-primary"
+                  >
+                    <Clock className="size-3.5" aria-hidden="true" />
+                    Delivery History
+                  </Link>
+                </div>
               </div>
             ) : (
               <EmptyState
                 icon={PackageOpen}
                 title="No deliveries assigned"
-                message="New delivery assignments from the store will appear here in real time."
+                message="New delivery assignments from CK Medical will appear here in real time."
               />
             )}
           </DashboardCard>
-        </>
+
+          {summary.failedDeliveries > 0 && (
+            <div className="flex items-center gap-2.5 rounded-xl border border-border bg-surface px-4 py-3 text-xs text-text-secondary">
+              <CircleAlert className="size-4 text-danger" aria-hidden="true" />
+              <span>
+                You have <strong className="text-text">{summary.failedDeliveries}</strong> failed delivery record(s) in{' '}
+                <Link to="/rider/history" className="font-semibold text-primary underline">
+                  Delivery History
+                </Link>
+                .
+              </span>
+            </div>
+          )}
+        </div>
       )}
     </>
   )

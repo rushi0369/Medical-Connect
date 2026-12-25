@@ -1,41 +1,115 @@
 @import "tailwindcss";
 
 /*
- * CK Medical design tokens: Botanical Deep Forest & Sage with Plus Jakarta Sans + Inter.
- * Tailwind's default colours are switched off, so only these semantic tokens can be used.
+ * CK Medical — SocialDash Pro Day & Night Design Tokens
+ * Layered surface contrast (--background -> --surface -> --popover) in both Light & Dark themes.
  */
+:root {
+  --sd-primary: #2563eb;
+  --sd-primary-dark: #1d4ed8;
+  --sd-primary-medium: #3b82f6;
+  --sd-primary-light: #93c5fd;
+  --sd-primary-subtle: #eff6ff;
+  --sd-secondary: #1e293b;
+  --sd-secondary-dark: #0f172a;
+
+  --sd-background: #f4f7fb;
+  --sd-surface: #ffffff;
+  --sd-surface-muted: #eef2f7;
+  --sd-popover: #ffffff;
+  --sd-border: #dce4ee;
+  --sd-border-strong: #cbd5e1;
+
+  --sd-text: #0f172a;
+  --sd-text-secondary: #334155;
+  --sd-text-muted: #64748b;
+
+  --sd-success: #059669;
+  --sd-success-subtle: #d1fae5;
+  --sd-warning: #b45309;
+  --sd-warning-subtle: #fef3c7;
+  --sd-danger: #e11d48;
+  --sd-danger-dark: #be123c;
+  --sd-danger-text: #be123c;
+  --sd-danger-subtle: #ffe4e6;
+  --sd-info: #1d4ed8;
+  --sd-info-subtle: #dbeafe;
+
+  --sd-shadow-card: 0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
+  --sd-shadow-card-hover: 0 10px 26px rgba(15, 23, 42, 0.08);
+  --sd-shadow-overlay: 0 22px 44px rgba(15, 23, 42, 0.14);
+}
+
+:root.dark,
+[data-theme="dark"] {
+  --sd-primary: #3b82f6;
+  --sd-primary-dark: #2563eb;
+  --sd-primary-medium: #60a5fa;
+  --sd-primary-light: #1e3a8a;
+  --sd-primary-subtle: rgba(59, 130, 246, 0.15);
+  --sd-secondary: #e2e8f0;
+  --sd-secondary-dark: #f8fafc;
+
+  --sd-background: #090e1a;
+  --sd-surface: #0f172a;
+  --sd-surface-muted: #162033;
+  --sd-popover: #131c31;
+  --sd-border: #1e293b;
+  --sd-border-strong: #334155;
+
+  --sd-text: #f8fafc;
+  --sd-text-secondary: #cbd5e1;
+  --sd-text-muted: #94a3b8;
+
+  --sd-success: #34d399;
+  --sd-success-subtle: rgba(16, 185, 129, 0.15);
+  --sd-warning: #fbbf24;
+  --sd-warning-subtle: rgba(245, 158, 11, 0.15);
+  --sd-danger: #f43f5e;
+  --sd-danger-dark: #e11d48;
+  --sd-danger-text: #fb7185;
+  --sd-danger-subtle: rgba(244, 63, 94, 0.15);
+  --sd-info: #60a5fa;
+  --sd-info-subtle: rgba(59, 130, 246, 0.15);
+
+  --sd-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --sd-shadow-card-hover: 0 12px 28px rgba(0, 0, 0, 0.45);
+  --sd-shadow-overlay: 0 24px 48px rgba(0, 0, 0, 0.6);
+}
+
 @theme {
   --color-*: initial;
 
   --color-white: #ffffff;
-  --color-primary: #0f2a1d;
-  --color-primary-dark: #375534;
-  --color-primary-medium: #6b9071;
-  --color-primary-light: #aec3b0;
-  --color-primary-subtle: #e3eed4;
-  --color-secondary: #0f2a1d;
-  --color-secondary-dark: #375534;
+  --color-primary: var(--sd-primary);
+  --color-primary-dark: var(--sd-primary-dark);
+  --color-primary-medium: var(--sd-primary-medium);
+  --color-primary-light: var(--sd-primary-light);
+  --color-primary-subtle: var(--sd-primary-subtle);
+  --color-secondary: var(--sd-secondary);
+  --color-secondary-dark: var(--sd-secondary-dark);
 
-  --color-background: #f6f8f5;
-  --color-surface: #ffffff;
-  --color-surface-muted: #eff3ec;
-  --color-border: #dce5da;
-  --color-border-strong: #aec3b0;
+  --color-background: var(--sd-background);
+  --color-surface: var(--sd-surface);
+  --color-surface-muted: var(--sd-surface-muted);
+  --color-popover: var(--sd-popover);
+  --color-border: var(--sd-border);
+  --color-border-strong: var(--sd-border-strong);
 
-  --color-text: #0f2a1d;
-  --color-text-secondary: #375534;
-  --color-text-muted: #5b7060;
+  --color-text: var(--sd-text);
+  --color-text-secondary: var(--sd-text-secondary);
+  --color-text-muted: var(--sd-text-muted);
 
-  --color-success: #1f4d32;
-  --color-success-subtle: #e3eed4;
-  --color-warning: #92400e;
-  --color-warning-subtle: #fef3c7;
-  --color-danger: #dc2626;
-  --color-danger-dark: #b91c1c;
-  --color-danger-text: #991b1b;
-  --color-danger-subtle: #fee2e2;
-  --color-info: #2d4c3e;
-  --color-info-subtle: #e5eee6;
+  --color-success: var(--sd-success);
+  --color-success-subtle: var(--sd-success-subtle);
+  --color-warning: var(--sd-warning);
+  --color-warning-subtle: var(--sd-warning-subtle);
+  --color-danger: var(--sd-danger);
+  --color-danger-dark: var(--sd-danger-dark);
+  --color-danger-text: var(--sd-danger-text);
+  --color-danger-subtle: var(--sd-danger-subtle);
+  --color-info: var(--sd-info);
+  --color-info-subtle: var(--sd-info-subtle);
 
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-heading: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, sans-serif;
@@ -43,23 +117,9 @@
   --radius-control: 0.625rem;
   --radius-card: 1rem;
 
-  --shadow-card: 0 1px 3px rgba(15, 42, 29, 0.06);
-  --shadow-card-hover: 0 10px 26px rgba(15, 42, 29, 0.09);
-  --shadow-overlay: 0 22px 44px rgba(15, 42, 29, 0.16);
-}
-
-/* Optional Night-Shift Dark Mode tokens */
-:root.dark,
-[data-theme="dark"] {
-  --color-background: #0b1610;
-  --color-surface: #13251c;
-  --color-surface-muted: #0f2a1d;
-  --color-border: #2a4235;
-  --color-border-strong: #375534;
-  --color-text: #f3f7f2;
-  --color-text-secondary: #d4e0d5;
-  --color-text-muted: #9cb3a0;
-  --color-primary-subtle: rgba(107, 144, 113, 0.2);
+  --shadow-card: var(--sd-shadow-card);
+  --shadow-card-hover: var(--sd-shadow-card-hover);
+  --shadow-overlay: var(--sd-shadow-overlay);
 }
 
 @keyframes skeleton-shimmer {
@@ -338,7 +398,30 @@
   }
 
   :focus-visible {
-    outline: 3px solid rgba(55, 85, 52, 0.35);
+    outline: 3px solid rgba(37, 99, 235, 0.35);
     outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--sd-border-strong);
+  border-radius: 9999px;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
   }
 }

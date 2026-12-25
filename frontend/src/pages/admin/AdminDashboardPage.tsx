@@ -4,31 +4,42 @@ import {
   Bike,
   CircleCheck,
   ClipboardList,
-  Clock,
+  Download,
   IndianRupee,
   PackageOpen,
   Plus,
-  Receipt,
+  Printer,
   Truck,
 } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
 import { OutlineButton, PrimaryButton } from '../../components/ui/Button'
+import { ChartTooltip } from '../../components/ui/ChartTooltip'
 import { DashboardCard } from '../../components/ui/DashboardCard'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { ErrorState } from '../../components/ui/ErrorState'
-import { FulfillmentGauge } from '../../components/ui/FulfillmentGauge'
+import { KpiCard } from '../../components/ui/KpiCard'
 import { LoadingState } from '../../components/ui/LoadingState'
 import { PageHeader } from '../../components/ui/PageHeader'
-import { StatCard } from '../../components/ui/StatCard'
 import { StatusBadge } from '../../components/ui/StatusBadge'
-import { WeeklyBarChart } from '../../components/ui/WeeklyBarChart'
 import { useAsyncData } from '../../hooks/useAsyncData'
 import { useToast } from '../../hooks/useToast'
 import { runAdminRefillCheck } from '../../services/admin.service'
 import { fetchAdminSummary } from '../../services/dashboard.service'
 import { getErrorMessage } from '../../utils/apiError'
-import { formatPaise, initialsOf } from '../../utils/format'
+import { formatDateTime, formatPaise, initialsOf } from '../../utils/format'
 import { ORDER_STATUS_DISPLAY } from '../../utils/statusLabels'
 
 export default function AdminDashboardPage() {
@@ -55,8 +66,47 @@ export default function AdminDashboardPage() {
     }
   }
 
-  const fulfillmentPercent =
-    summary && summary.totalOrders > 0 ? Math.round((summary.deliveredOrders / summary.totalOrders) * 100) : 0
+  function handleExportCsv() {
+    if (!summary) return
+    const rows = [
+      ['Metric', 'Value'],
+      ['Total Orders', String(summary.totalOrders)],
+      ['Delivered Orders', String(summary.deliveredOrders)],
+      ['New Requests', String(summary.newRequests)],
+      ['Awaiting Approval', String(summary.awaitingApproval)],
+      ['Out for Delivery', String(summary.outForDelivery ?? 0)],
+      ['Today Revenue', formatPaise(summary.todayRevenuePaise)],
+      ['Active Riders', String(summary.activeRiders)],
+      ['Refill Due Count', String(summary.refillDueCount ?? 0)],
+    ]
+    const csv = rows.map((r) => r.map((c) => `"${c.replaceAll('"', '""')}"`).join(',')).join('\n')
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `ck-medical-summary-${new Date().toISOString().slice(0, 10)}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+    showToast('Dashboard summary CSV exported.', 'success')
+  }
+
+  const weeklySeries = (summary?.weeklyOrderVolume ?? []).map((d) => ({
+    day: d.day,
+    Orders: d.count,
+  }))
+  const sparkCounts = weeklySeries.map((d) => d.Orders)
+
+  const pendingReview = (summary?.newRequests ?? 0) + (summary?.underReview ?? 0) + (summary?.awaitingApproval ?? 0)
+  const inTransit = (summary?.assignedDeliveries ?? 0) + (summary?.outForDelivery ?? 0) + (summary?.confirmedOrders ?? 0)
+  const delivered = summary?.deliveredOrders ?? 0
+  const otherOrders = Math.max(0, (summary?.totalOrders ?? 0) - delivered - inTransit - pendingReview)
+
+  const statusBreakdown = [
+    { name: 'Delivered', value: delivered, color: '#2563EB' },
+    { name: 'In Transit', value: inTransit, color: '#10B981' },
+    { name: 'Pending / Review', value: pendingReview, color: '#F59E0B' },
+    ...(otherOrders > 0 ? [{ name: 'Cancelled / Other', value: otherOrders, color: '#F43F5E' }] : []),
+  ].filter((item) => item.value > 0)
 
   const refillIntervalLabel = summary?.refillReminderMinutes
     ? `${summary.refillReminderMinutes}-Minute Refill Reminders`
@@ -66,23 +116,37 @@ export default function AdminDashboardPage() {
     <>
       <PageHeader
         title="Dashboard"
-        description="Live overview of your pharmacy orders and deliveries."
+        description="Live overview of CK Medical orders, billing, riders, and refill automation."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Link
               to="/admin/orders"
-              className="inline-flex min-h-12 md:min-h-10 items-center justify-center gap-2 rounded-full bg-primary px-5 py-2.5 font-heading text-[15px] md:text-sm font-semibold text-white shadow-xs transition-all duration-150 hover:bg-primary-dark active:scale-[0.98]"
+              className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-primary px-4 py-2 font-heading text-xs font-semibold text-white shadow-card transition-all duration-150 hover:bg-primary-dark active:scale-[0.98]"
             >
-              <Plus className="size-4" aria-hidden="true" />
+              <Plus className="size-3.5" aria-hidden="true" />
               Order Requests
             </Link>
             <OutlineButton
               icon={BellRing}
               isLoading={isCheckingRefills}
               onClick={handleRunRefillCheck}
-              className="rounded-full"
+              className="min-h-10 px-3.5 text-xs"
             >
               {isCheckingRefills ? 'Checking...' : 'Run Refill Check'}
+            </OutlineButton>
+            <OutlineButton
+              icon={Printer}
+              onClick={() => window.print()}
+              className="hidden min-h-10 px-3.5 text-xs sm:inline-flex"
+            >
+              Report
+            </OutlineButton>
+            <OutlineButton
+              icon={Download}
+              onClick={handleExportCsv}
+              className="hidden min-h-10 px-3.5 text-xs sm:inline-flex"
+            >
+              CSV
             </OutlineButton>
           </div>
         }
@@ -96,46 +160,238 @@ export default function AdminDashboardPage() {
         <LoadingState label="Loading dashboard..." />
       ) : (
         <div className="space-y-5">
-          {/* Row 1: 4 Bento KPI Cards */}
+          {/* Row 1: 4 Sparkline KPI Cards */}
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <StatCard
-              variant="hero"
+            <KpiCard
               icon={ClipboardList}
               label="Total Orders"
               value={summary.totalOrders}
-              hint={`${summary.newRequests} new • ${summary.totalCustomers} customers`}
+              deltaText={`${summary.newRequests} new`}
+              deltaTone={summary.newRequests > 0 ? 'warning' : 'positive'}
+              hint={`${summary.totalCustomers} registered customers`}
+              tone="primary"
+              sparkline={sparkCounts}
+              to="/admin/orders"
             />
-            <StatCard
-              icon={CircleCheck}
-              label="Delivered Orders"
-              value={summary.deliveredOrders}
+            <KpiCard
+              icon={IndianRupee}
+              label="Today's Revenue"
+              value={formatPaise(summary.todayRevenuePaise)}
+              deltaText={`${summary.pendingPayments} unpaid`}
+              deltaTone="positive"
+              hint={
+                (summary.cashSettlementPendingPaise ?? 0) > 0
+                  ? `${formatPaise(summary.cashSettlementPendingPaise ?? 0)} cash to settle`
+                  : 'All cash settled'
+              }
               tone="success"
-              hint={summary.failedDeliveries > 0 ? `${summary.failedDeliveries} failed` : 'On track'}
+              to="/admin/payments"
             />
-            <StatCard
-              icon={Receipt}
-              label="Pending Bills"
-              value={summary.awaitingApproval}
-              tone="warning"
-              hint={`${summary.pendingPayments} unpaid`}
-            />
-            <StatCard
+            <KpiCard
               icon={Bike}
               label="Active Riders"
               value={summary.activeRiders}
+              deltaText={`${summary.availableRiders ?? summary.activeRiders} online`}
+              deltaTone="positive"
+              hint={`${summary.outForDelivery ?? 0} out for delivery`}
               tone="info"
-              hint={`${summary.availableRiders ?? summary.activeRiders} available now`}
+              to="/admin/riders"
+            />
+            <KpiCard
+              icon={BellRing}
+              label="Refill Due"
+              value={summary.refillDueCount ?? 0}
+              deltaText={(summary.refillDueCount ?? 0) > 0 ? 'Action needed' : 'All clear'}
+              deltaTone={(summary.refillDueCount ?? 0) > 0 ? 'negative' : 'positive'}
+              hint={refillIntervalLabel}
+              tone={(summary.refillDueCount ?? 0) > 0 ? 'danger' : 'success'}
+              to="/admin/customers"
             />
           </div>
 
-          {/* Row 2: Order Analytics • Refill Reminders • Recent Activity */}
-          <div className="grid gap-4 lg:grid-cols-12">
+          {/* Row 2: 8 + 4 Recharts Trajectory & Donut Breakdown */}
+          <div className="grid gap-5 lg:grid-cols-12">
             <DashboardCard
-              title="Order Analytics"
-              description="Last 7 days order volume"
-              className="lg:col-span-5"
+              title="Order Trajectory"
+              description="Last 7 days medicine request volume"
+              className="lg:col-span-8"
+              action={
+                <Link
+                  to="/admin/reports"
+                  className="text-xs font-semibold text-primary hover:text-primary-dark"
+                >
+                  Full Reports →
+                </Link>
+              }
             >
-              <WeeklyBarChart data={summary.weeklyOrderVolume ?? []} />
+              <div className="h-64 w-full pt-2">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={weeklySeries} margin={{ top: 8, right: 12, left: -18, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="adminOrdersGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#2563EB" stopOpacity={0.28} />
+                        <stop offset="95%" stopColor="#2563EB" stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--sd-border)" vertical={false} />
+                    <XAxis
+                      dataKey="day"
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fill: 'var(--sd-text-muted)', fontSize: 12 }}
+                    />
+                    <YAxis
+                      allowDecimals={false}
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fill: 'var(--sd-text-muted)', fontSize: 12 }}
+                    />
+                    <Tooltip content={<ChartTooltip />} />
+                    <Area
+                      type="monotone"
+                      dataKey="Orders"
+                      stroke="#2563EB"
+                      strokeWidth={2.5}
+                      fill="url(#adminOrdersGrad)"
+                      activeDot={{ r: 5, fill: '#2563EB', stroke: '#ffffff', strokeWidth: 2 }}
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            </DashboardCard>
+
+            <DashboardCard
+              title="Order Status Breakdown"
+              description="Current distribution"
+              className="lg:col-span-4"
+            >
+              {statusBreakdown.length > 0 ? (
+                <div className="flex flex-col items-center">
+                  <div className="relative h-48 w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={statusBreakdown}
+                          dataKey="value"
+                          nameKey="name"
+                          cx="50%"
+                          cy="50%"
+                          innerRadius={52}
+                          outerRadius={76}
+                          paddingAngle={3}
+                          cornerRadius={4}
+                        >
+                          {statusBreakdown.map((entry) => (
+                            <Cell key={entry.name} fill={entry.color} stroke="none" />
+                          ))}
+                        </Pie>
+                        <Tooltip content={<ChartTooltip />} />
+                      </PieChart>
+                    </ResponsiveContainer>
+                    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+                      <span className="font-heading text-2xl font-bold text-text tabular-nums">
+                        {summary.totalOrders}
+                      </span>
+                      <span className="text-[11px] font-medium text-text-muted">Total Orders</span>
+                    </div>
+                  </div>
+
+                  <div className="mt-2 grid w-full grid-cols-2 gap-x-4 gap-y-2 border-t border-border pt-3 text-xs">
+                    {statusBreakdown.map((item) => (
+                      <div key={item.name} className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-1.5 truncate text-text-secondary">
+                          <span
+                            className="size-2 shrink-0 rounded-full"
+                            style={{ backgroundColor: item.color }}
+                            aria-hidden="true"
+                          />
+                          <span className="truncate">{item.name}</span>
+                        </span>
+                        <span className="font-heading font-bold text-text tabular-nums">{item.value}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <EmptyState icon={CircleCheck} title="No orders yet" message="Status chart appears with your first order." />
+              )}
+            </DashboardCard>
+          </div>
+
+          {/* Row 3: Recent Order Requests + Automatic Refill Reminders */}
+          <div className="grid gap-5 lg:grid-cols-12">
+            <DashboardCard
+              title="Recent Order Requests"
+              description="Click any order to review prescriptions or assign a rider"
+              className="lg:col-span-8"
+              action={
+                <Link
+                  to="/admin/orders"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:text-primary-dark"
+                >
+                  View All
+                  <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                </Link>
+              }
+            >
+              {summary.recentOrders && summary.recentOrders.length > 0 ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-border text-[11px] font-semibold text-text-muted uppercase">
+                      <tr>
+                        <th className="py-2.5 pr-3">Order</th>
+                        <th className="py-2.5 px-3">Customer</th>
+                        <th className="hidden py-2.5 px-3 sm:table-cell">Updated</th>
+                        <th className="py-2.5 px-3">Status</th>
+                        <th className="py-2.5 pl-3 text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border/70">
+                      {summary.recentOrders.map((order) => {
+                        const statusInfo = ORDER_STATUS_DISPLAY[order.status]
+                        const displayName = order.customerName || 'Customer'
+                        return (
+                          <tr key={order.id} className="transition-colors hover:bg-surface-muted/50">
+                            <td className="py-3 pr-3 font-heading font-semibold text-text tabular-nums">
+                              #{order.orderNumber}
+                            </td>
+                            <td className="py-3 px-3">
+                              <div className="flex items-center gap-2">
+                                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary-subtle font-heading text-[11px] font-bold text-primary">
+                                  {initialsOf(displayName)}
+                                </span>
+                                <span className="truncate font-medium text-text">{displayName}</span>
+                              </div>
+                            </td>
+                            <td className="hidden py-3 px-3 text-text-muted sm:table-cell">
+                              {formatDateTime(order.updatedAt)}
+                            </td>
+                            <td className="py-3 px-3">
+                              <StatusBadge tone={statusInfo?.tone ?? 'neutral'}>
+                                {statusInfo?.label ?? order.status}
+                              </StatusBadge>
+                            </td>
+                            <td className="py-3 pl-3 text-right">
+                              <Link
+                                to={`/admin/orders/${order.id}`}
+                                className="inline-flex items-center rounded-lg border border-border px-2.5 py-1 font-semibold text-text-secondary transition-colors hover:border-primary hover:text-primary"
+                              >
+                                Review
+                              </Link>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <EmptyState
+                  icon={PackageOpen}
+                  title="No orders yet"
+                  message="Recent customer orders appear here."
+                />
+              )}
             </DashboardCard>
 
             <DashboardCard
@@ -146,7 +402,7 @@ export default function AdminDashboardPage() {
                   className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                     (summary.refillDueCount ?? 0) > 0
                       ? 'bg-warning-subtle text-warning'
-                      : 'bg-primary-subtle text-success'
+                      : 'bg-success-subtle text-success'
                   }`}
                 >
                   {(summary.refillDueCount ?? 0) > 0 ? 'Due Today' : 'All Clear'}
@@ -156,10 +412,11 @@ export default function AdminDashboardPage() {
               <div className="space-y-4">
                 <div>
                   <p className="font-heading text-2xl font-bold text-text tabular-nums">
-                    {summary.refillDueCount ?? 0} {(summary.refillDueCount ?? 0) === 1 ? 'Patient Due' : 'Patients Due'}
+                    {summary.refillDueCount ?? 0}{' '}
+                    {(summary.refillDueCount ?? 0) === 1 ? 'Patient Due' : 'Patients Due'}
                   </p>
                   <p className="mt-0.5 text-xs text-text-muted">
-                    Automatic Email + In-App reminders active.
+                    Automatic Email, In-App &amp; WhatsApp Cloud API scheduler active.
                   </p>
                 </div>
 
@@ -173,151 +430,34 @@ export default function AdminDashboardPage() {
                     ))}
                   </ul>
                 ) : (
-                  <p className="rounded-control bg-primary-subtle/60 p-3 text-xs text-text-secondary">
-                    No overdue refill reminders right now. New delivered orders will trigger automatically.
+                  <p className="rounded-xl border border-border bg-background/70 p-3 text-xs text-text-secondary">
+                    No overdue refill reminders right now. Delivered orders automatically queue after{' '}
+                    {summary.refillReminderMinutes
+                      ? `${summary.refillReminderMinutes} minutes`
+                      : `${summary.refillReminderDays ?? 25} days`}
+                    .
                   </p>
                 )}
 
-                <PrimaryButton
-                  icon={BellRing}
-                  isLoading={isCheckingRefills}
-                  onClick={handleRunRefillCheck}
-                  className="w-full rounded-full"
-                >
-                  {isCheckingRefills ? 'Sending...' : 'Send Reminders'}
-                </PrimaryButton>
-              </div>
-            </DashboardCard>
-
-            <DashboardCard
-              title="Recent Activity"
-              description="Latest order updates"
-              className="lg:col-span-3"
-              action={
-                <Link
-                  to="/admin/orders"
-                  className="inline-flex size-8 items-center justify-center rounded-full border border-border text-text-secondary transition-colors hover:bg-primary-subtle hover:text-primary"
-                  aria-label="Open all orders"
-                >
-                  <ArrowUpRight className="size-4" aria-hidden="true" />
-                </Link>
-              }
-            >
-              {summary.recentOrders && summary.recentOrders.length > 0 ? (
-                <ul className="space-y-3">
-                  {summary.recentOrders.slice(0, 4).map((order) => {
-                    const statusInfo = ORDER_STATUS_DISPLAY[order.status]
-                    const displayName = order.customerName || order.orderNumber
-                    return (
-                      <li key={order.id}>
-                        <Link
-                          to={`/admin/orders/${order.id}`}
-                          className="flex items-center justify-between gap-2.5 rounded-control p-1.5 -mx-1.5 transition-colors hover:bg-primary-subtle/45"
-                        >
-                          <div className="flex min-w-0 items-center gap-2.5">
-                            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary-subtle font-heading text-xs font-bold text-primary">
-                              {initialsOf(displayName)}
-                            </span>
-                            <div className="min-w-0">
-                              <p className="truncate text-xs font-semibold text-text">{displayName}</p>
-                              <p className="truncate text-[11px] text-text-muted tabular-nums">{order.orderNumber}</p>
-                            </div>
-                          </div>
-                          <StatusBadge tone={statusInfo?.tone ?? 'neutral'}>
-                            {statusInfo?.label?.split(' ')[0] ?? 'View'}
-                          </StatusBadge>
-                        </Link>
-                      </li>
-                    )
-                  })}
-                </ul>
-              ) : (
-                <EmptyState
-                  icon={PackageOpen}
-                  title="No orders yet"
-                  message="Recent customer orders appear here."
-                />
-              )}
-            </DashboardCard>
-          </div>
-
-          {/* Row 3: Delivery Fulfillment Gauge • Today's Revenue & Live Dispatch */}
-          <div className="grid gap-4 lg:grid-cols-12">
-            <DashboardCard
-              title="Delivery Fulfillment"
-              description="Completed vs total pharmacy orders"
-              className="lg:col-span-6"
-            >
-              <div className="flex flex-col items-center justify-between gap-6 sm:flex-row">
-                <div className="space-y-3">
-                  <div className="flex flex-wrap gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-subtle px-3 py-1 text-xs font-medium text-text tabular-nums">
-                      <Truck className="size-3.5 text-primary-dark" aria-hidden="true" />
-                      Assigned: {summary.assignedDeliveries}
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-muted px-3 py-1 text-xs font-medium text-text-secondary tabular-nums">
-                      <Clock className="size-3.5 text-primary-medium" aria-hidden="true" />
-                      In Transit: {summary.outForDelivery ?? 0}
-                    </span>
-                  </div>
-                  <p className="max-w-xs text-xs leading-relaxed text-text-muted">
-                    Track revenue, rider completion rates, and customer refill trends across dates.
-                  </p>
-                  <Link
-                    to="/admin/reports"
-                    className="inline-flex min-h-10 items-center justify-center rounded-full border border-primary-dark/40 bg-surface px-4 py-2 font-heading text-xs font-semibold text-primary transition-colors hover:bg-primary-subtle"
+                <div className="flex items-center gap-2 pt-1">
+                  <PrimaryButton
+                    icon={BellRing}
+                    isLoading={isCheckingRefills}
+                    onClick={handleRunRefillCheck}
+                    className="flex-1 rounded-xl"
                   >
-                    View Full Report
+                    {isCheckingRefills ? 'Sending...' : 'Send Reminders'}
+                  </PrimaryButton>
+                  <Link
+                    to="/admin/deliveries"
+                    title="View live deliveries"
+                    className="inline-flex size-10 items-center justify-center rounded-xl border border-border bg-surface text-text-secondary transition-colors hover:border-primary hover:text-primary"
+                  >
+                    <Truck className="size-4" aria-hidden="true" />
                   </Link>
                 </div>
-
-                <FulfillmentGauge percentage={fulfillmentPercent} label="Completed Rate" />
               </div>
             </DashboardCard>
-
-            <section className="relative flex flex-col justify-between overflow-hidden rounded-card bg-gradient-to-br from-primary via-primary-dark to-primary-medium p-6 text-white shadow-card lg:col-span-6">
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -top-16 -right-12 size-56 rounded-full bg-white/10 blur-3xl"
-              />
-              <div className="relative z-10 flex items-center justify-between gap-3">
-                <span className="inline-flex items-center gap-2 font-heading text-sm font-semibold text-white/90">
-                  <IndianRupee className="size-4" aria-hidden="true" />
-                  Today&apos;s Revenue
-                </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold text-primary-subtle">
-                  <span className="relative flex size-2">
-                    <span className="animate-auth-pulse-ring absolute inline-flex h-full w-full rounded-full bg-primary-subtle" />
-                    <span className="relative inline-flex size-2 rounded-full bg-primary-subtle" />
-                  </span>
-                  Live Dispatch
-                </span>
-              </div>
-
-              <div className="relative z-10 mt-6 flex flex-wrap items-end justify-between gap-4">
-                <div>
-                  <p className="font-heading text-4xl leading-none font-bold text-white tabular-nums">
-                    {formatPaise(summary.todayRevenuePaise)}
-                  </p>
-                  <p className="mt-2.5 text-xs text-primary-subtle/90 tabular-nums">
-                    {summary.outForDelivery ?? 0} in transit • {summary.assignedDeliveries} assigned
-                    {summary.cashSettlementPendingPaise
-                      ? ` • ${formatPaise(summary.cashSettlementPendingPaise)} cash pending`
-                      : ''}
-                  </p>
-                </div>
-
-                {/* Calm sage sparkline */}
-                <svg viewBox="0 0 140 44" className="h-11 w-32 text-primary-subtle/80" fill="none" aria-hidden="true">
-                  <path
-                    d="M4 36 C24 34, 30 22, 48 24 C66 26, 74 14, 94 18 C112 22, 120 8, 136 6"
-                    stroke="currentColor"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                  />
-                </svg>
-              </div>
-            </section>
           </div>
         </div>
       )}
